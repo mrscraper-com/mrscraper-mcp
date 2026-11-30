@@ -1,5 +1,8 @@
 # MrScraper MCP Server
 
+[![mrscraper-com/mrscraper-mcp MCP server](https://glama.ai/mcp/servers/mrscraper-com/mrscraper-mcp/badges/score.svg)](https://glama.ai/mcp/servers/mrscraper-com/mrscraper-mcp)
+[![MrScraper MCP connector](https://glama.ai/mcp/connectors/io.github.mrscraper-com/mrscraper-mcp/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.mrscraper-com/mrscraper-mcp)
+
 ![MrScraper](./assets/mrscraper-banner.jpeg)
 
 An MCP server exposing the seven MrScraper services through hosted HTTP or local stdio.
