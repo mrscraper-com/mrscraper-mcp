@@ -1,0 +1,871 @@
+{
+  "tools": [
+    {
+      "name": "status",
+      "title": "Account Status",
+      "description": "Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Account Status",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://mrscraper/status/v1.html"
+        },
+        "openai/outputTemplate": "ui://mrscraper/status/v1.html",
+        "openai/toolInvocation/invoking": "Checking your account…",
+        "openai/toolInvocation/invoked": "Account status loaded."
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scrapeHtml",
+      "title": "Scrape HTML",
+      "description": "Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the page to scrape. Must include the protocol (https://)."
+          },
+          "browserRendering": {
+            "description": "Controls whether the page is loaded in a browser. Leave it out to let MrScraper decide whether the page needs one. Set true to always load the page in a browser, which JavaScript-heavy sites, SPAs, and pages that load content dynamically need. Set false to never use a browser.",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 330
+          },
+          "warmStart": {
+            "description": "Opens the site's home page first to warm the session before loading the target URL. Useful for sites that expect a normal browsing session before deeper pages.",
+            "type": "boolean"
+          },
+          "blockResources": {
+            "description": "Blocks images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage.",
+            "type": "boolean"
+          },
+          "waitForSelector": {
+            "description": "Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "geoCode": {
+            "description": "Two-letter country code to load the page from, such as us or gb. Defaults to the United States.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "maxAge": {
+            "default": 0,
+            "description": "Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 604800000
+          },
+          "maxRetries": {
+            "description": "Maximum number of retries for the request. Omit for no limit.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "screenshot": {
+            "description": "Also captures a screenshot of the rendered page as a base64-encoded PNG: full captures the entire scroll height, top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. Setting it forces browser rendering. Leave it out for no screenshot.",
+            "type": "string",
+            "pattern": "^(full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Scrape HTML",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scrapeMarkdown",
+      "title": "Scrape Markdown",
+      "description": "Retrieve a page as Markdown. Browser rendering is optional.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the page to scrape. Must include the protocol (https://)."
+          },
+          "browserRendering": {
+            "description": "Controls whether the page is loaded in a browser. Leave it out to let MrScraper decide whether the page needs one. Set true to always load the page in a browser, which JavaScript-heavy sites, SPAs, and pages that load content dynamically need. Set false to never use a browser.",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 330
+          },
+          "geoCode": {
+            "description": "Two-letter country code to load the page from, such as us or gb. Defaults to the United States.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "warmStart": {
+            "description": "Opens the site's home page first to warm the session before loading the target URL. Useful for sites that expect a normal browsing session before deeper pages.",
+            "type": "boolean"
+          },
+          "blockResources": {
+            "description": "Blocks images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage.",
+            "type": "boolean"
+          },
+          "waitForSelector": {
+            "description": "Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "maxAge": {
+            "default": 0,
+            "description": "Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 604800000
+          },
+          "maxRetries": {
+            "description": "Maximum number of retries for the request. Omit for no limit.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Scrape Markdown",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "getScreenshot",
+      "title": "Get Screenshot",
+      "description": "Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the page to scrape. Must include the protocol (https://)."
+          },
+          "screenshot": {
+            "default": "full",
+            "description": "Screenshot area: full captures the entire scroll height (the default), top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. The image is a base64-encoded PNG.",
+            "type": "string",
+            "pattern": "^(full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
+          },
+          "timeout": {
+            "description": "Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 330
+          },
+          "geoCode": {
+            "description": "Two-letter country code to load the page from, such as us or gb. Defaults to the United States.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "waitForSelector": {
+            "description": "Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "maxAge": {
+            "default": 0,
+            "description": "Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 604800000
+          },
+          "maxRetries": {
+            "description": "Maximum number of retries for the request. Omit for no limit.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get Screenshot",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scrapeBrand",
+      "title": "Scrape Brand",
+      "description": "Extract a website's colors, typography, logos, and social links as JSON.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the page to scrape. Must include the protocol (https://)."
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Scrape Brand",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "scrapeJson",
+      "title": "Scrape JSON",
+      "description": "Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "URL of the page to scrape. Must include the protocol (https://)."
+          },
+          "prompt": {
+            "description": "Description of the data shape you want back, for example fields like title, price, and rating. The prompt only parses the scraped content; it cannot instruct the scraper itself. To shape the output with a JSON schema, append it to the prompt as a Json Schema: section. Defaults to \"Extract all data as complete as possible.\"",
+            "type": "string",
+            "minLength": 1
+          },
+          "html": {
+            "default": true,
+            "description": "Returns the raw HTML of the scraped page in the response. On by default; set false to leave it out.",
+            "type": "boolean"
+          },
+          "screenshot": {
+            "default": false,
+            "description": "Captures a screenshot of the rendered page as a base64-encoded image. Useful for verifying what the scraper actually saw. Off by default.",
+            "type": "boolean"
+          },
+          "browserRendering": {
+            "description": "Controls whether the page is loaded in a browser. Leave it out to let MrScraper decide whether the page needs one. Set true to always load the page in a browser, which JavaScript-heavy sites, SPAs, and pages that load content dynamically need. Set false to never use a browser.",
+            "type": "boolean"
+          },
+          "waitForSelector": {
+            "description": "Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "warmStart": {
+            "description": "Opens the site's home page first to warm the session before loading the target URL. Useful for sites that expect a normal browsing session before deeper pages.",
+            "type": "boolean"
+          },
+          "blockResources": {
+            "description": "Blocks images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage.",
+            "type": "boolean"
+          },
+          "timeout": {
+            "description": "Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 330
+          },
+          "geoCode": {
+            "description": "Two-letter country code to load the page from, such as us or gb. Defaults to the United States.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "maxAge": {
+            "default": 0,
+            "description": "Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 604800000
+          },
+          "maxRetries": {
+            "description": "Maximum number of retries for the request. Omit for no limit.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Scrape JSON",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "webSearch",
+      "title": "Web Search",
+      "description": "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The search query, from 1 to 1000 characters."
+          },
+          "country": {
+            "description": "Two-letter country code to run the search from. Defaults to the United States.",
+            "type": "string",
+            "pattern": "^[A-Za-z]{2}$"
+          },
+          "numResults": {
+            "description": "How many results to return, from 10 to 100. The search may return fewer. Defaults to 10.",
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 100
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Web Search",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://mrscraper/serp/v2.html"
+        },
+        "openai/outputTemplate": "ui://mrscraper/serp/v2.html",
+        "openai/toolInvocation/invoking": "Searching the web…",
+        "openai/toolInvocation/invoked": "Search complete."
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

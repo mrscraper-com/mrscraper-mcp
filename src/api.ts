@@ -20,47 +20,54 @@ export interface RequestOptions {
   fetchFn?: typeof fetch;
 }
 export interface PageOptions extends RequestOptions {
-  /** Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300. */
+  /** Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages. */
   timeout?: number;
-  /** Two-letter country code to load the page from, such as us or gb. Defaults to the United States. */
-  geoCode?: string;
-  /** Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load. */
+  /** Pause until a specific CSS selector or text appears on the page. Useful for content that loads asynchronously after the initial page load. Requires a rendered page. Setting this parameter automatically forces browserRendering to true. */
   waitForSelector?: string;
-  /** Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape. */
+  /** Two-letter country code to load the page from, sent in lowercase. */
+  geoCode?: string;
+  /** Return a cached result of the same request when it is newer than the selected age. Set to 0 to always fetch fresh results. A cached result costs the same tokens as the original scrape. */
   maxAge?: number;
-  /** Maximum number of retries for the request. Omit for no limit. */
+  /** Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit. */
   maxRetries?: number;
+  /** Maximum total tokens the scrape and its retries can use. Automatic retries are bounded by this cap, so the total tokens for a single run stay at or below the value you set. Omit for no limit. */
+  tokenCap?: number;
 }
 export interface LoadingOptions {
-  /** Controls whether the page is loaded in a browser. Leave it out to load the page without a browser first and switch to a browser automatically if the request is blocked. Set true to always load the page in a browser, which JavaScript-heavy sites, SPAs, and pages that load content dynamically need. Set false to never use a browser. */
+  /** Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true. */
   browserRendering?: boolean;
-  /** Opens the site's home page first to warm the session before loading the target URL. Useful for sites that expect a normal browsing session before deeper pages. */
+  /** Warm up session before going directly to the target URL. */
   warmStart?: boolean;
-  /** Blocks images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage. */
+  /** Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage. */
   blockResources?: boolean;
 }
-export interface HtmlOptions extends PageOptions, LoadingOptions {
-  /** Also captures a screenshot of the rendered page as a base64-encoded PNG: full captures the entire scroll height, top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. Setting it forces browser rendering. Leave it out for no screenshot. */
-  screenshot?: string;
+export interface CookieOptions {
+  /** Cookies to send to the target site, as name=value pairs separated by semicolons (URL-encoded), for pages behind a login session. The gateway sends them as the Cookie header and never forwards the parameter itself. A standard Cookie request header works too; this parameter wins when both are sent. Requests with cookies skip the result cache. */
+  cookies?: string;
 }
-export type MarkdownOptions = PageOptions & LoadingOptions;
-export interface ScreenshotOptions extends PageOptions {
-  /** Screenshot area: full captures the entire scroll height (the default), top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. The image is a base64-encoded PNG. */
+export interface HtmlOptions
+  extends PageOptions, LoadingOptions, CookieOptions {
+  /** Capture a screenshot too (forces browser rendering). Set to true to include a screenshot, or false (default) for none. */
+  screenshot?: boolean;
+}
+export type MarkdownOptions = PageOptions & LoadingOptions & CookieOptions;
+export interface ScreenshotOptions extends PageOptions, CookieOptions {
+  /** full (default) captures the entire scroll height, top captures the first viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300. */
   screenshot?: string;
 }
 export interface JsonOptions extends PageOptions, LoadingOptions {
-  /** Description of the data shape you want back, for example fields like title, price, and rating. The prompt only parses the scraped content; it cannot instruct the scraper itself. To shape the output with a JSON schema, append it to the prompt as a Json Schema: section. Defaults to "Extract all data as complete as possible." */
+  /** Describe the data shape you want back (e.g. fields like title, price, rating). This prompt only parses the scraped content. It cannot instruct the scraper flow itself. */
   prompt?: string;
-  /** Returns the raw HTML of the scraped page in the response. On by default; set false to leave it out. */
+  /** Whether to include the page HTML in the response. */
   html?: boolean;
-  /** Captures a screenshot of the rendered page as a base64-encoded image. Useful for verifying what the scraper actually saw. Off by default. */
+  /** Whether to include a base64 screenshot in the response. */
   screenshot?: boolean;
 }
 export type BrandOptions = RequestOptions;
 export interface WebSearchOptions extends RequestOptions {
-  /** Two-letter country code to run the search from. Defaults to the United States. */
+  /** Two-letter country code to search from, sent in lowercase. */
   country?: string;
-  /** How many results to return, from 10 to 100. The search may return fewer. Defaults to 10. */
+  /** Number of search results to request, as an integer from 10 to 100. Fewer results may be returned. */
   numResults?: number;
 }
 export interface WebSearchResult {
@@ -104,6 +111,8 @@ export function isScreenshotArea(value: string): boolean {
 }
 /** The longest cache age maxAge accepts: 7 days in milliseconds. */
 export const MAX_AGE_LIMIT = 604_800_000;
+/** The prompt scrapeJson sends when the caller leaves it out. */
+export const DEFAULT_JSON_PROMPT = "Extract all data as complete as possible.";
 
 type Query = Record<string, string | number | boolean>;
 
@@ -126,7 +135,7 @@ function integer(
 function text(name: string, value: string): string {
   if (typeof value !== "string" || !value.trim())
     throw new TypeError(`${name} must be a non-empty string`);
-  return value.trim();
+  return value;
 }
 function pageUrl(value: string): string {
   let parsed: URL | undefined;
@@ -156,41 +165,55 @@ function screenshotArea(value: string): string {
     );
   return value;
 }
-// Browser and loading inputs: sent only when the caller sets them, so the API's defaults apply.
-function loadingParams(options: LoadingOptions): Query {
+// The settings every page tool shares, in the standard's query order. Inputs with a default
+// are always sent. browserRendering is sent as set, and as true when waitForSelector is set or
+// the tool needs a browser; left out otherwise, since omitted is not the same as false.
+function pageParams(
+  options: PageOptions,
+  {
+    loading,
+    browser = false,
+  }: { loading?: LoadingOptions; browser?: boolean } = {},
+): Query {
   const params: Query = {};
-  if (options.browserRendering !== undefined)
+  if (loading?.browserRendering !== undefined)
     params.browserRendering = boolean(
       "browserRendering",
-      options.browserRendering,
+      loading.browserRendering,
     );
-  if (options.warmStart !== undefined)
-    params.warmStart = boolean("warmStart", options.warmStart);
-  if (options.blockResources !== undefined)
-    params.blockResources = boolean("blockResources", options.blockResources);
-  return params;
-}
-// Page inputs: the optional ones only when set. Results are always saved to the Result tab,
-// and maxAge defaults to 0, which always scrapes fresh.
-function pageParams(options: PageOptions): Query {
-  const params: Query = {};
-  if (options.timeout !== undefined)
-    params.timeout = integer("timeout", options.timeout, 1, 330);
+  const selector =
+    options.waitForSelector === undefined
+      ? undefined
+      : text("waitForSelector", options.waitForSelector).trim();
+  if (selector !== undefined && [...selector].length > 500)
+    throw new RangeError("waitForSelector must be at most 500 characters");
+  if (browser || selector !== undefined) params.browserRendering = true;
+  params.timeout = integer("timeout", options.timeout ?? 300, 1, 330);
+  if (loading) {
+    params.warmStart = boolean("warmStart", loading.warmStart ?? false);
+    params.blockResources = boolean(
+      "blockResources",
+      loading.blockResources ?? false,
+    );
+  }
+  if (selector !== undefined) params.waitForSelector = selector;
   if (options.geoCode !== undefined)
     params.geoCode = country("geoCode", options.geoCode);
-  if (options.waitForSelector !== undefined) {
-    const selector = text("waitForSelector", options.waitForSelector);
-    if ([...selector].length > 500)
-      throw new RangeError("waitForSelector must be at most 500 characters");
-    params.waitForSelector = selector;
-  }
+  params.saveResult = true;
+  if (options.tokenCap !== undefined)
+    params.tokenCap = integer("tokenCap", options.tokenCap, 0);
+  params.maxAge = integer("maxAge", options.maxAge ?? 0, 0, MAX_AGE_LIMIT);
   if (options.maxRetries !== undefined)
     params.maxRetries = integer("maxRetries", options.maxRetries, 0);
-  params.maxAge = integer("maxAge", options.maxAge ?? 0, 0, MAX_AGE_LIMIT);
-  params.saveResult = true;
   return params;
 }
-// The HTTP deadline: the scrape timeout (the API's 300 seconds when unset) plus 30 seconds.
+// Cookies go last, only when set, and as given; query encoding URL-encodes them.
+function cookieParams(options: CookieOptions): Query {
+  return options.cookies === undefined
+    ? {}
+    : { cookies: text("cookies", options.cookies) };
+}
+// The HTTP deadline: the scrape timeout (300 seconds by default) plus 30 seconds.
 function deadline(options: PageOptions): number {
   return (options.timeout ?? 300) + 30;
 }
@@ -212,26 +235,26 @@ async function get(
     fetchFn: options.fetchFn,
   });
 }
-/** Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional.
- * @param url URL of the page to scrape. Must include the protocol (https://).
+/** Retrieve the raw HTML of a page. Browser rendering is optional.
+ * @param url Absolute HTTP or HTTPS URL of the page to process.
  */
 export async function scrapeHtml(
   url: string,
   options: HtmlOptions = {},
 ): Promise<ApiResponse> {
+  const screenshot = boolean("screenshot", options.screenshot ?? false);
   const params: Query = {
     url: pageUrl(url),
     html: true,
     markdown: false,
-    ...loadingParams(options),
-    ...pageParams(options),
+    ...pageParams(options, { loading: options, browser: screenshot }),
+    screenshot,
+    ...cookieParams(options),
   };
-  if (options.screenshot !== undefined)
-    params.screenshot = screenshotArea(options.screenshot);
   return get(params, options, deadline(options));
 }
-/** Retrieve a page as Markdown. Browser rendering is optional.
- * @param url URL of the page to scrape. Must include the protocol (https://).
+/** Retrieve a page as clean Markdown. Browser rendering is optional.
+ * @param url Absolute HTTP or HTTPS URL of the page to process.
  */
 export async function scrapeMarkdown(
   url: string,
@@ -242,13 +265,13 @@ export async function scrapeMarkdown(
     markdown: true,
     html: false,
     screenshot: false,
-    ...loadingParams(options),
-    ...pageParams(options),
+    ...pageParams(options, { loading: options }),
+    ...cookieParams(options),
   };
   return get(params, options, deadline(options));
 }
-/** Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled.
- * @param url URL of the page to scrape. Must include the protocol (https://).
+/** Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled.
+ * @param url Absolute HTTP or HTTPS URL of the page to process.
  */
 export async function getScreenshot(
   url: string,
@@ -257,15 +280,15 @@ export async function getScreenshot(
   const params: Query = {
     url: pageUrl(url),
     screenshot: screenshotArea(options.screenshot ?? "full"),
-    browserRendering: true,
     html: false,
     markdown: false,
-    ...pageParams(options),
+    ...pageParams(options, { browser: true }),
+    ...cookieParams(options),
   };
   return get(params, options, deadline(options));
 }
-/** Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.
- * @param url URL of the page to scrape. Must include the protocol (https://).
+/** Extract structured JSON from a page using a natural-language prompt.
+ * @param url Absolute HTTP or HTTPS URL of the page to process.
  */
 export async function scrapeJson(
   url: string,
@@ -273,16 +296,12 @@ export async function scrapeJson(
 ): Promise<ApiResponse> {
   const params: Query = {
     url: pageUrl(url),
+    prompt: text("prompt", options.prompt ?? DEFAULT_JSON_PROMPT),
     agent: "general",
     html: boolean("html", options.html ?? true),
+    ...pageParams(options, { loading: options }),
     screenshot: boolean("screenshot", options.screenshot ?? false),
-    ...loadingParams(options),
-    ...pageParams(options),
   };
-  if (options.prompt !== undefined) {
-    text("prompt", options.prompt);
-    params.prompt = options.prompt;
-  }
   const token = requireToken(options.token);
   const timeout = deadline(options);
   const getUrl = endpoint(params);
@@ -297,14 +316,14 @@ export async function scrapeJson(
   const { url: target, prompt, agent, ...query } = params;
   return request("POST", endpoint(query), {
     params: undefined,
-    json: { url: target, ...(prompt === undefined ? {} : { prompt }), agent },
+    json: { url: target, prompt, agent },
     headers: getAuthHeaders(token),
     timeout,
     fetchFn: options.fetchFn,
   });
 }
 /** Extract a website's colors, typography, logos, and social links as JSON.
- * @param url URL of the page to scrape. Must include the protocol (https://).
+ * @param url Absolute HTTP or HTTPS URL of the page to process.
  */
 export async function scrapeBrand(
   url: string,
@@ -317,20 +336,19 @@ export async function scrapeBrand(
   );
 }
 /** Search the web and return ranked results with titles, URLs, descriptions, and sources.
- * @param query The search query, from 1 to 1000 characters.
+ * @param query Search query text, trimmed before sending, containing 1 to 1000 characters.
  */
 export async function webSearch(
   query: string,
   options: WebSearchOptions = {},
 ): Promise<ApiResponse> {
-  const value = text("query", query);
+  const value = text("query", query).trim();
   if ([...value].length > 1000)
     throw new RangeError("query must be 1 to 1000 characters");
   const params: Query = { action: "websearch", query: value };
   if (options.country !== undefined)
     params.country = country("country", options.country);
-  if (options.numResults !== undefined)
-    params.numResults = integer("numResults", options.numResults, 10, 100);
+  params.numResults = integer("numResults", options.numResults ?? 10, 10, 100);
   return get(params, options, 120);
 }
 

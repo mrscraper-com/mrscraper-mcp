@@ -44,8 +44,9 @@ MrScraper MCP connects AI assistants and agents to MrScraper's web data service.
 
 With MrScraper MCP, you can:
 
-- **Read a page.** Fetch a public page as Markdown, HTML, or a screenshot, or all three at once.
-- **Read pages that need a browser.** Enable browser rendering, wait for an element to appear, and load the page from a chosen country.
+- **Read a page.** Fetch a public page as Markdown, HTML, or a screenshot, or its HTML and a screenshot in one call.
+- **Read pages that need a browser or a login.** Enable browser rendering, wait for an element to appear, load the page from a chosen country, and send your session cookies.
+- **Cap the cost.** Set the most tokens a scrape and its retries may use.
 - **Search the web.** Get parsed results (rank, title, link, snippet) for a query, then fetch the pages you need.
 - **Research and compare.** Combine search and page reads to compare pricing pages, product pages, or documentation across sites, with the source pages kept for reference.
 - **Check your usage.** Ask how many tokens your plan has left.
@@ -113,15 +114,15 @@ Connect MrScraper MCP to this agent. Detect the current MCP client and configure
 
 ## Tools
 
-| Tool             | What it does                                                                                                                        |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `status`         | Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields.                 |
-| `scrapeHtml`     | Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional.                                                   |
-| `scrapeMarkdown` | Retrieve a page as Markdown. Browser rendering is optional.                                                                         |
-| `getScreenshot`  | Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. |
-| `scrapeBrand`    | Extract a website's colors, typography, logos, and social links as JSON.                                                            |
-| `scrapeJson`     | Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.     |
-| `webSearch`      | Search the web and return ranked results with titles, URLs, descriptions, and sources.                                              |
+| Tool             | What it does                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `status`         | Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields.              |
+| `scrapeHtml`     | Retrieve the raw HTML of a page. Browser rendering is optional.                                                                  |
+| `scrapeMarkdown` | Retrieve a page as clean Markdown. Browser rendering is optional.                                                                |
+| `getScreenshot`  | Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled. |
+| `scrapeBrand`    | Extract a website's colors, typography, logos, and social links as JSON.                                                         |
+| `scrapeJson`     | Extract structured JSON from a page using a natural-language prompt.                                                             |
+| `webSearch`      | Search the web and return ranked results with titles, URLs, descriptions, and sources.                                           |
 
 The six scraping/search tools consume quota. `status`, `scrapeBrand`, and `webSearch` are read-only. The other tools are marked non-read-only because they always save the result to the dashboard Result tab. Hosts with MCP Apps support also show search results and account usage widgets.
 

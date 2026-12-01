@@ -8,6 +8,7 @@ import {
   scrapeJson,
   webSearch,
   getSubscriptionAccountApi,
+  type RequestOptions,
 } from "../src/api.js";
 import { request, sanitizeResponseData } from "../src/http.js";
 
@@ -104,159 +105,344 @@ describe("HTTP helpers", () => {
   });
 });
 
+// A request's query fields, in the order they were sent.
+const sent = (url: URL) => [...url.searchParams];
+const page = "https://example.com";
+
 describe("integration service contract", () => {
   it.each([
-    ["HTML", scrapeHtml, { html: "true", markdown: "false" }],
     [
-      "Markdown",
-      scrapeMarkdown,
-      { markdown: "true", html: "false", screenshot: "false" },
+      "scrapeHtml",
+      (options: RequestOptions) => scrapeHtml(page, options),
+      [
+        ["url", page],
+        ["html", "true"],
+        ["markdown", "false"],
+        ["timeout", "300"],
+        ["warmStart", "false"],
+        ["blockResources", "false"],
+        ["saveResult", "true"],
+        ["maxAge", "0"],
+        ["screenshot", "false"],
+      ],
     ],
     [
-      "Screenshot",
-      getScreenshot,
-      {
-        screenshot: "full",
-        browserRendering: "true",
-        html: "false",
-        markdown: "false",
-      },
+      "scrapeMarkdown",
+      (options: RequestOptions) => scrapeMarkdown(page, options),
+      [
+        ["url", page],
+        ["markdown", "true"],
+        ["html", "false"],
+        ["screenshot", "false"],
+        ["timeout", "300"],
+        ["warmStart", "false"],
+        ["blockResources", "false"],
+        ["saveResult", "true"],
+        ["maxAge", "0"],
+      ],
     ],
     [
-      "JSON",
-      scrapeJson,
-      { agent: "general", html: "true", screenshot: "false" },
+      "getScreenshot",
+      (options: RequestOptions) => getScreenshot(page, options),
+      [
+        ["url", page],
+        ["screenshot", "full"],
+        ["html", "false"],
+        ["markdown", "false"],
+        ["browserRendering", "true"],
+        ["timeout", "300"],
+        ["saveResult", "true"],
+        ["maxAge", "0"],
+      ],
+    ],
+    [
+      "scrapeJson",
+      (options: RequestOptions) => scrapeJson(page, options),
+      [
+        ["url", page],
+        ["prompt", "Extract all data as complete as possible."],
+        ["agent", "general"],
+        ["html", "true"],
+        ["timeout", "300"],
+        ["warmStart", "false"],
+        ["blockResources", "false"],
+        ["saveResult", "true"],
+        ["maxAge", "0"],
+        ["screenshot", "false"],
+      ],
+    ],
+    [
+      "scrapeBrand",
+      (options: RequestOptions) => scrapeBrand(page, options),
+      [
+        ["action", "brand-scraping"],
+        ["url", page],
+        ["bundle", "none"],
+      ],
+    ],
+    [
+      "webSearch",
+      (options: RequestOptions) => webSearch("  web scraping  ", options),
+      [
+        ["action", "websearch"],
+        ["query", "web scraping"],
+        ["numResults", "10"],
+      ],
     ],
   ] as const)(
-    "GETs %s with only the fixed values, saveResult and maxAge",
-    async (_name, fn, flags) => {
+    "GETs %s with its fixed values and defaults, in order",
+    async (_name, call, fields) => {
       const fetchFn = mockFetch((url, init) => {
         expect(init.method).toBe("GET");
         expect(init.body).toBeUndefined();
-        expect(url.origin).toBe("https://api.mrscraper.com");
-        expect(Object.fromEntries(url.searchParams)).toEqual({
-          url: "https://example.com",
-          maxAge: "0",
-          saveResult: "true",
-          ...flags,
-        });
+        expect(`${url.origin}${url.pathname}`).toBe(
+          "https://api.mrscraper.com/",
+        );
+        expect(sent(url)).toEqual(fields);
         expect(init.headers).toMatchObject({
           Authorization: "Bearer test",
           "x-api-token": "test",
         });
         return Response.json({ ok: true });
       });
-      await fn("https://example.com", { token: "test", fetchFn });
+      await call({ token: "test", fetchFn });
+      expect(fetchFn).toHaveBeenCalledOnce();
     },
   );
-  it("forwards every documented page input the caller sets", async () => {
-    const seen: Record<string, string>[] = [];
+  it("sends every input the caller sets, in order", async () => {
+    const seen: string[][][] = [];
     const fetchFn = mockFetch((url) => {
-      seen.push(Object.fromEntries(url.searchParams));
+      seen.push(sent(url));
       return Response.json({ ok: true });
     });
-    const page = {
-      timeout: 330,
-      geoCode: "GB",
+    const options = {
+      token: "test",
+      fetchFn,
+      timeout: 120,
       waitForSelector: " #results ",
+      geoCode: "GB",
       maxAge: 86400000,
       maxRetries: 0,
+      tokenCap: 20,
     };
     const loading = {
       browserRendering: false,
       warmStart: true,
       blockResources: true,
     };
-    const options = { token: "test", fetchFn, ...page };
-    await scrapeHtml("https://example.com", {
+    const cookies = "session=abc123; theme=dark";
+    await scrapeHtml(page, {
       ...options,
       ...loading,
-      screenshot: "1920x1080-75",
+      screenshot: true,
+      cookies,
     });
-    await scrapeMarkdown("https://example.com", { ...options, ...loading });
-    await getScreenshot("https://example.com", {
+    await scrapeMarkdown(page, { ...options, ...loading, cookies });
+    await getScreenshot(page, {
       ...options,
-      screenshot: "top",
+      screenshot: "1920x1080-75",
+      cookies,
     });
-    await scrapeJson("https://example.com", {
+    await scrapeJson(page, {
       ...options,
       ...loading,
       prompt: "List the titles.",
       html: false,
       screenshot: true,
     });
-    const sent = {
-      url: "https://example.com",
-      timeout: "330",
-      geoCode: "gb",
-      waitForSelector: "#results",
-      maxAge: "86400000",
-      maxRetries: "0",
-      saveResult: "true",
-    };
-    const loaded = {
-      browserRendering: "false",
-      warmStart: "true",
-      blockResources: "true",
-    };
+    // waitForSelector sends browserRendering=true although false was chosen.
+    const rendered = [
+      ["browserRendering", "true"],
+      ["timeout", "120"],
+    ];
+    const loaded = [
+      ["warmStart", "true"],
+      ["blockResources", "true"],
+    ];
+    const rest = [
+      ["waitForSelector", "#results"],
+      ["geoCode", "gb"],
+      ["saveResult", "true"],
+      ["tokenCap", "20"],
+      ["maxAge", "86400000"],
+      ["maxRetries", "0"],
+    ];
     expect(seen).toEqual([
-      {
-        ...sent,
+      [
+        ["url", page],
+        ["html", "true"],
+        ["markdown", "false"],
+        ...rendered,
         ...loaded,
-        html: "true",
-        markdown: "false",
-        screenshot: "1920x1080-75",
-      },
-      {
-        ...sent,
+        ...rest,
+        ["screenshot", "true"],
+        ["cookies", cookies],
+      ],
+      [
+        ["url", page],
+        ["markdown", "true"],
+        ["html", "false"],
+        ["screenshot", "false"],
+        ...rendered,
         ...loaded,
-        markdown: "true",
-        html: "false",
-        screenshot: "false",
-      },
-      {
-        ...sent,
-        screenshot: "top",
-        browserRendering: "true",
-        html: "false",
-        markdown: "false",
-      },
-      {
-        ...sent,
+        ...rest,
+        ["cookies", cookies],
+      ],
+      [
+        ["url", page],
+        ["screenshot", "1920x1080-75"],
+        ["html", "false"],
+        ["markdown", "false"],
+        ...rendered,
+        ...rest,
+        ["cookies", cookies],
+      ],
+      [
+        ["url", page],
+        ["prompt", "List the titles."],
+        ["agent", "general"],
+        ["html", "false"],
+        ...rendered,
         ...loaded,
-        agent: "general",
-        prompt: "List the titles.",
-        html: "false",
-        screenshot: "true",
-      },
+        ...rest,
+        ["screenshot", "true"],
+      ],
     ]);
+  });
+  it.each([
+    ["scrapeHtml", {}, null],
+    ["scrapeHtml", { browserRendering: false }, "false"],
+    ["scrapeHtml", { screenshot: true }, "true"],
+    ["scrapeHtml", { browserRendering: false, screenshot: true }, "true"],
+    ["scrapeHtml", { browserRendering: false, waitForSelector: "#a" }, "true"],
+    ["scrapeMarkdown", {}, null],
+    ["scrapeMarkdown", { browserRendering: true }, "true"],
+    [
+      "scrapeMarkdown",
+      { browserRendering: false, waitForSelector: "#a" },
+      "true",
+    ],
+    ["scrapeJson", { screenshot: true }, null],
+    ["scrapeJson", { browserRendering: false }, "false"],
+    ["scrapeJson", { waitForSelector: "#a" }, "true"],
+  ] as const)(
+    "%s with %j sends browserRendering %s",
+    async (name, input, expected) => {
+      const fetchFn = mockFetch(() => Response.json({ ok: true }));
+      await { scrapeHtml, scrapeMarkdown, scrapeJson }[name](page, {
+        token: "test",
+        fetchFn,
+        ...input,
+      });
+      const [url] = vi.mocked(fetchFn).mock.calls[0]!;
+      expect(new URL(String(url)).searchParams.get("browserRendering")).toBe(
+        expected,
+      );
+    },
+  );
+  it("sends cookies as given, URL-encoded by the query string", async () => {
+    const fetchFn = mockFetch(() => Response.json({ ok: true }));
+    await scrapeMarkdown(page, {
+      token: "test",
+      fetchFn,
+      cookies: "cookie_name=value",
+    });
+    const [url] = vi.mocked(fetchFn).mock.calls[0]!;
+    expect(String(url)).toMatch(/&cookies=cookie_name%3Dvalue$/);
+  });
+  // Fails the request instead of reaching the network if validation lets a call through.
+  const offline = {
+    token: "test",
+    fetchFn: mockFetch(() => {
+      throw new Error("unexpected request");
+    }),
+  };
+  it.each([
+    ["url", () => scrapeHtml("ftp://example.com", offline)],
+    ["timeout", () => scrapeMarkdown(page, { ...offline, timeout: 0 })],
+    ["timeout", () => scrapeMarkdown(page, { ...offline, timeout: 331 })],
+    [
+      "waitForSelector",
+      () => scrapeHtml(page, { ...offline, waitForSelector: "x".repeat(501) }),
+    ],
+    [
+      "waitForSelector",
+      () => scrapeHtml(page, { ...offline, waitForSelector: " " }),
+    ],
+    ["geoCode", () => getScreenshot(page, { ...offline, geoCode: "usa" })],
+    ["maxAge", () => scrapeJson(page, { ...offline, maxAge: 604_800_001 })],
+    ["maxRetries", () => scrapeJson(page, { ...offline, maxRetries: -1 })],
+    ["tokenCap", () => scrapeHtml(page, { ...offline, tokenCap: -1 })],
+    ["tokenCap", () => scrapeHtml(page, { ...offline, tokenCap: 1.5 })],
+    ["cookies", () => scrapeMarkdown(page, { ...offline, cookies: "" })],
+    ["cookies", () => scrapeMarkdown(page, { ...offline, cookies: " " })],
+    [
+      "screenshot",
+      () =>
+        scrapeHtml(page, {
+          ...offline,
+          screenshot: "full" as unknown as boolean,
+        }),
+    ],
+    ["prompt", () => scrapeJson(page, { ...offline, prompt: " " })],
+    ["query", () => webSearch(" ", offline)],
+    ["query", () => webSearch("a".repeat(1001), offline)],
+    ["country", () => webSearch("q", { ...offline, country: "usa" })],
+    ["numResults", () => webSearch("q", { ...offline, numResults: 9 })],
+    ["numResults", () => webSearch("q", { ...offline, numResults: 101 })],
+  ])("rejects an invalid %s before any request", async (name, call) => {
+    await expect(call()).rejects.toThrow(name);
+    expect(offline.fetchFn).not.toHaveBeenCalled();
   });
   it("accepts only the documented screenshot areas", async () => {
     const fetchFn = mockFetch(() => Response.json({ ok: true }));
     for (const screenshot of ["full", "top", "100x3840", "1280x800-25"])
-      await getScreenshot("https://example.com", {
-        token: "test",
-        fetchFn,
-        screenshot,
-      });
-    for (const screenshot of ["side", "99x800", "1280x3841", "1280x800-301"]) {
+      await getScreenshot(page, { token: "test", fetchFn, screenshot });
+    for (const screenshot of ["side", "99x800", "1280x3841", "1280x800-301"])
       await expect(
-        getScreenshot("https://example.com", {
-          token: "test",
-          fetchFn,
-          screenshot,
-        }),
+        getScreenshot(page, { token: "test", fetchFn, screenshot }),
       ).rejects.toThrow(/screenshot must be/);
-      await expect(
-        scrapeHtml("https://example.com", {
-          token: "test",
-          fetchFn,
-          screenshot,
-        }),
-      ).rejects.toThrow(/screenshot must be/);
-    }
     expect(fetchFn).toHaveBeenCalledTimes(4);
   });
+  it.each([
+    [
+      "scrapeHtml",
+      (fetchFn: typeof fetch) => scrapeHtml(page, { token: "test", fetchFn }),
+      330,
+    ],
+    [
+      "getScreenshot with timeout 60",
+      (fetchFn: typeof fetch) =>
+        getScreenshot(page, { token: "test", fetchFn, timeout: 60 }),
+      90,
+    ],
+    [
+      "scrapeBrand",
+      (fetchFn: typeof fetch) => scrapeBrand(page, { token: "test", fetchFn }),
+      120,
+    ],
+    [
+      "webSearch",
+      (fetchFn: typeof fetch) => webSearch("q", { token: "test", fetchFn }),
+      120,
+    ],
+    [
+      "status",
+      (fetchFn: typeof fetch) => getSubscriptionAccountApi("test", { fetchFn }),
+      600,
+    ],
+  ] as const)(
+    "gives %s its standard HTTP deadline",
+    async (_name, call, seconds) => {
+      // An aborted request reports the deadline it was given.
+      const fetchFn = mockFetch(() => {
+        throw new DOMException("Aborted", "AbortError");
+      });
+      expect((await call(fetchFn)).error).toBe(
+        `Request timed out after ${seconds}s`,
+      );
+    },
+  );
   it("reads status from the platform endpoint", async () => {
     const fetchFn = mockFetch((url, init) => {
       expect(init.method).toBe("GET");
@@ -272,59 +458,44 @@ describe("integration service contract", () => {
     });
     await getSubscriptionAccountApi("test", { fetchFn });
   });
-  it("brand and search send only their fixed values and set fields", async () => {
-    const seen: Record<string, string>[] = [];
-    const fetchFn = mockFetch((url, init) => {
-      expect(init.method).toBe("GET");
-      expect(url.origin).toBe("https://api.mrscraper.com");
-      seen.push(Object.fromEntries(url.searchParams));
-      return Response.json({ ok: true });
-    });
-    await scrapeBrand("https://example.com", { token: "test", fetchFn });
-    await webSearch("web scraping", { token: "test", fetchFn });
-    await webSearch("  web scraping  ", {
-      token: "test",
-      fetchFn,
-      country: "ID",
-      numResults: 20,
-    });
-    expect(seen).toEqual([
-      { url: "https://example.com", action: "brand-scraping", bundle: "none" },
-      { action: "websearch", query: "web scraping" },
-      {
-        action: "websearch",
-        query: "web scraping",
-        country: "id",
-        numResults: "20",
-      },
-    ]);
-  });
-  it("JSON long-prompt POST fallback", async () => {
+  it("POSTs scrapeJson when the GET URL is longer than 8,000 characters", async () => {
     const calls: Array<{ url: URL; init: RequestInit }> = [];
     const fetchFn = mockFetch((url, init) => {
       calls.push({ url, init });
       return Response.json({ ok: true });
     });
-    const prompt = "é &".repeat(4000);
-    await scrapeJson("https://example.com", {
-      token: "test",
-      fetchFn,
-      prompt,
-      maxRetries: 0,
+    const options = { token: "test", fetchFn, maxRetries: 0 };
+    await scrapeJson(page, { ...options, prompt: "a" });
+    // The GET URL length without the prompt, which encodes "a" as one character.
+    const rest = String(calls[0]!.url).length - 1;
+    await scrapeJson(page, { ...options, prompt: "a".repeat(8000 - rest) });
+    const prompt = "a".repeat(8001 - rest);
+    await scrapeJson(page, { ...options, prompt });
+    expect(calls.map((call) => call.init.method)).toEqual([
+      "GET",
+      "GET",
+      "POST",
+    ]);
+    expect(String(calls[1]!.url)).toHaveLength(8000);
+    const post = calls[2]!;
+    expect(post.init.headers).toMatchObject({
+      "Content-Type": "application/json",
     });
-    expect(calls[0]!.init.method).toBe("POST");
-    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
-      url: "https://example.com",
+    expect(JSON.parse(String(post.init.body))).toEqual({
+      url: page,
+      prompt,
       agent: "general",
-      prompt,
     });
-    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({
-      html: "true",
-      screenshot: "false",
-      maxRetries: "0",
-      maxAge: "0",
-      saveResult: "true",
-    });
+    expect(sent(post.url)).toEqual([
+      ["html", "true"],
+      ["timeout", "300"],
+      ["warmStart", "false"],
+      ["blockResources", "false"],
+      ["saveResult", "true"],
+      ["maxAge", "0"],
+      ["maxRetries", "0"],
+      ["screenshot", "false"],
+    ]);
   });
   it("OAuth JWT credentials stay only in Authorization", async () => {
     const fetchFn = mockFetch((url, init) => {
@@ -335,7 +506,7 @@ describe("integration service contract", () => {
       expect(init.headers).not.toHaveProperty("x-api-token");
       return Response.json({ ok: true });
     });
-    await scrapeHtml("https://example.com", {
+    await scrapeHtml(page, {
       token: "header.payload.signature",
       fetchFn,
     });

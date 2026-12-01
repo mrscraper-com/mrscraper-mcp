@@ -9,9 +9,12 @@ import {
   webSearchInputSchema,
 } from "../src/tools.js";
 
-async function connect(fetchFn: typeof fetch) {
+async function connect(fetchFn: typeof fetch, clientId?: string) {
   const server = createMrscraperServer(
-    { era: "legacy" },
+    {
+      era: "legacy",
+      ...(clientId && { authInfo: { token: "t", clientId, scopes: [] } }),
+    },
     { resolveToken: () => "test-token", fetchFn },
   );
   const client = new Client({ name: "tools-test", version: "1" });
@@ -52,49 +55,68 @@ const inputs: Record<(typeof TOOL_NAMES)[number], string[]> = {
     "maxAge",
     "maxRetries",
     "screenshot",
+    "tokenCap",
+    "cookies",
   ],
   scrapeMarkdown: [
     "url",
     "browserRendering",
     "timeout",
-    "geoCode",
     "warmStart",
     "blockResources",
     "waitForSelector",
+    "geoCode",
     "maxAge",
     "maxRetries",
+    "tokenCap",
+    "cookies",
   ],
   getScreenshot: [
     "url",
     "screenshot",
     "timeout",
-    "geoCode",
     "waitForSelector",
+    "geoCode",
     "maxAge",
     "maxRetries",
+    "tokenCap",
+    "cookies",
   ],
   scrapeBrand: ["url"],
   scrapeJson: [
     "url",
     "prompt",
     "html",
-    "screenshot",
     "browserRendering",
-    "waitForSelector",
+    "timeout",
     "warmStart",
     "blockResources",
-    "timeout",
+    "waitForSelector",
     "geoCode",
     "maxAge",
     "maxRetries",
+    "screenshot",
+    "tokenCap",
   ],
   webSearch: ["query", "country", "numResults"],
 };
+const loadingDefaults = {
+  timeout: 300,
+  warmStart: false,
+  blockResources: false,
+};
 const defaults: Record<string, Record<string, unknown>> = {
-  scrapeHtml: { maxAge: 0 },
-  scrapeMarkdown: { maxAge: 0 },
-  getScreenshot: { screenshot: "full", maxAge: 0 },
-  scrapeJson: { html: true, screenshot: false, maxAge: 0 },
+  scrapeHtml: { ...loadingDefaults, maxAge: 0, screenshot: false },
+  scrapeMarkdown: { ...loadingDefaults, maxAge: 0 },
+  getScreenshot: { screenshot: "full", timeout: 300, maxAge: 0 },
+  scrapeJson: {
+    prompt: "Extract all data as complete as possible.",
+    html: true,
+    ...loadingDefaults,
+    maxAge: 0,
+    screenshot: false,
+  },
+  webSearch: { numResults: 10 },
 };
 
 describe("MCP seven-service surface", () => {
@@ -129,7 +151,7 @@ describe("MCP seven-service surface", () => {
     }
   });
   it.each(pageToolNames)(
-    "sends only the fixed values, maxAge and saveResult for a bare %s call",
+    "sends the defaults and nothing unset for a bare %s call",
     async (name) => {
       const fetchFn = fake();
       const { client, server } = await connect(fetchFn);
@@ -141,8 +163,18 @@ describe("MCP seven-service surface", () => {
         expect(result.isError).not.toBe(true);
         const [url] = vi.mocked(fetchFn).mock.calls[0]!;
         const params = Object.fromEntries(new URL(String(url)).searchParams);
-        expect(params).toMatchObject({ maxAge: "0", saveResult: "true" });
-        for (const unset of ["timeout", "geoCode", "warmStart", "maxRetries"])
+        expect(params).toMatchObject({
+          timeout: "300",
+          maxAge: "0",
+          saveResult: "true",
+        });
+        for (const unset of [
+          "waitForSelector",
+          "geoCode",
+          "maxRetries",
+          "tokenCap",
+          "cookies",
+        ])
           expect(params, unset).not.toHaveProperty(unset);
         if (name !== "getScreenshot")
           expect(params).not.toHaveProperty("browserRendering");
@@ -165,8 +197,8 @@ describe("MCP seven-service surface", () => {
           ["waitUntil", "load"],
           ["returnCookie", true],
           ["saveResult", false],
-          ["tokenCap", 10],
           ["action", "brand-scraping"],
+          ...(name === "scrapeJson" ? [["cookies", "a=b"] as const] : []),
         ] as const) {
           const refused = await client.callTool({
             name,
@@ -350,17 +382,30 @@ describe("MCP seven-service surface", () => {
 describe("input validation", () => {
   it.each([
     { url: "file:///tmp/a" },
+    { url: "https://example.com", timeout: 0 },
     { url: "https://example.com", timeout: 331 },
     { url: "https://example.com", maxRetries: -1 },
     { url: "https://example.com", maxAge: -1 },
     { url: "https://example.com", maxAge: 604800001 },
     { url: "https://example.com", geoCode: "usa" },
     { url: "https://example.com", waitForSelector: "x".repeat(501) },
-    { url: "https://example.com", screenshot: "side" },
-    { url: "https://example.com", screenshot: true },
+    { url: "https://example.com", screenshot: "full" },
+    { url: "https://example.com", tokenCap: -1 },
+    { url: "https://example.com", tokenCap: 1.5 },
+    { url: "https://example.com", cookies: "" },
+    { url: "https://example.com", cookies: " " },
   ])("rejects invalid page input %j", (input) =>
     expect(() => scrapeHtmlInputSchema.parse(input)).toThrow(),
   );
+  it("accepts tokenCap 0, cookies and a boolean screenshot", () =>
+    expect(
+      scrapeHtmlInputSchema.parse({
+        url: "https://example.com",
+        screenshot: true,
+        tokenCap: 0,
+        cookies: "a=b",
+      }),
+    ).toMatchObject({ screenshot: true, tokenCap: 0, cookies: "a=b" }));
   it("rejects invalid screenshot and JSON controls", () => {
     for (const screenshot of [true, "1280x800-301", "99x800"])
       expect(() =>
@@ -405,4 +450,89 @@ it("counts Unicode query characters like the CLI", () => {
   expect(() =>
     webSearchInputSchema.parse({ query: "😀".repeat(1001) }),
   ).toThrow();
+});
+
+describe("ChatGPT and Codex sign-ins", () => {
+  const clientId = "https://chatgpt.com/oauth/client.json";
+  const page = "https://example.com";
+  it("send their 0.6.2 inputs through the standard requests", async () => {
+    const fetchFn = fake();
+    const { client, server } = await connect(fetchFn, clientId);
+    try {
+      for (const [name, args] of [
+        ["scrapeHtml", { url: page, screenshot: "top" }],
+        ["scrapeHtml", { url: page }],
+        ["scrapeJson", { url: page }],
+        ["webSearch", { query: "web scraping" }],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError, name).not.toBe(true);
+      }
+      const loaded = [
+        ["timeout", "300"],
+        ["warmStart", "false"],
+        ["blockResources", "false"],
+        ["saveResult", "true"],
+        ["maxAge", "0"],
+      ];
+      expect(
+        vi
+          .mocked(fetchFn)
+          .mock.calls.map(([url]) => [...new URL(String(url)).searchParams]),
+      ).toEqual([
+        [
+          ["url", page],
+          ["html", "true"],
+          ["markdown", "false"],
+          ["browserRendering", "true"],
+          ...loaded,
+          ["screenshot", "top"],
+        ],
+        [
+          ["url", page],
+          ["html", "true"],
+          ["markdown", "false"],
+          ...loaded,
+          ["screenshot", "false"],
+        ],
+        [
+          ["url", page],
+          ["prompt", "Extract all data as complete as possible."],
+          ["agent", "general"],
+          ["html", "true"],
+          ...loaded,
+          ["screenshot", "false"],
+        ],
+        [
+          ["action", "websearch"],
+          ["query", "web scraping"],
+          ["numResults", "10"],
+        ],
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it("have no tokenCap, cookies or boolean scrapeHtml screenshot", async () => {
+    const fetchFn = fake();
+    const { client, server } = await connect(fetchFn, clientId);
+    try {
+      for (const extra of [
+        { tokenCap: 10 },
+        { cookies: "a=b" },
+        { screenshot: true },
+      ]) {
+        const refused = await client.callTool({
+          name: "scrapeHtml",
+          arguments: { url: page, ...extra },
+        });
+        expect(refused.isError, JSON.stringify(extra)).toBe(true);
+      }
+      expect(fetchFn).not.toHaveBeenCalled();
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
 });

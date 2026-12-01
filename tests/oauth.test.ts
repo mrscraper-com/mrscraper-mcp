@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 
 import express from "express";
@@ -526,54 +527,42 @@ async function listTools(baseUrl: string, token: string) {
   const event = text.split("\n").find((line) => line.startsWith("data: "));
   return JSON.parse(event ? event.slice(6) : text).result.tools as Array<{
     name: string;
-    inputSchema: { properties: Record<string, { description?: string }> };
+    inputSchema: { properties: Record<string, { type?: string }> };
   }>;
 }
 
-describe("ChatGPT and Codex wording", () => {
-  const pageTools = ["scrapeHtml", "scrapeMarkdown", "scrapeJson"];
-  const docsWording =
-    "Leave it out to load the page without a browser first and switch to a browser automatically if the request is blocked.";
-  const chatgptWording =
-    "Leave it out to let MrScraper decide whether the page needs one.";
+describe("ChatGPT and Codex tools", () => {
+  // tools/list as served to these clients by 0.6.2, captured before the v1.3 change.
+  const frozen = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/chatgpt-tools-0.6.2.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { tools: unknown[] };
 
   it.each([
     "https://chatgpt.com/oauth/client.json",
     "https://chatgpt.com/oauth/codex/client.json",
-  ])(
-    "words browserRendering for OpenAI's review for the OAuth client %s",
-    async (clientId) => {
-      const baseUrl = await startApp();
-      const chatgpt = await listTools(baseUrl, await mintToken({ clientId }));
-      const other = await listTools(baseUrl, await mintToken());
-      for (const name of pageTools) {
-        const fields = chatgpt.find((tool) => tool.name === name)!.inputSchema
-          .properties;
-        expect(fields.browserRendering!.description).toContain(chatgptWording);
-        expect(fields.browserRendering!.description).not.toContain("blocked");
-      }
-      // Only that description differs: same tools, inputs, and other descriptions.
-      const withoutRendering = (tools: typeof chatgpt) =>
-        tools.map((tool) => {
-          const { browserRendering: _, ...rest } = tool.inputSchema.properties;
-          return {
-            ...tool,
-            inputSchema: { ...tool.inputSchema, properties: rest },
-          };
-        });
-      expect(withoutRendering(chatgpt)).toEqual(withoutRendering(other));
-    },
-  );
+  ])("serves the 0.6.2 tools to the OAuth client %s", async (clientId) => {
+    const baseUrl = await startApp();
+    expect(await listTools(baseUrl, await mintToken({ clientId }))).toEqual(
+      frozen.tools,
+    );
+  });
 
-  it("keeps the API docs wording for other OAuth clients and API keys", async () => {
+  it("serves the standard tools to other OAuth clients and API keys", async () => {
     const baseUrl = await startApp();
     for (const credential of [await mintToken(), "valid-key"]) {
       const tools = await listTools(baseUrl, credential);
-      for (const name of pageTools)
-        expect(
-          tools.find((tool) => tool.name === name)!.inputSchema.properties
-            .browserRendering!.description,
-        ).toContain(docsWording);
+      expect(tools).not.toEqual(frozen.tools);
+      expect(
+        tools.find((tool) => tool.name === "scrapeHtml")!.inputSchema
+          .properties,
+      ).toMatchObject({
+        screenshot: { type: "boolean" },
+        tokenCap: { type: "integer" },
+        cookies: { type: "string" },
+      });
     }
   });
 });
