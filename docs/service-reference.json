@@ -1,7 +1,7 @@
 {
   "version": 2,
   "language": "en",
-  "description": "Public descriptions of the MCP tools and their parameters, from the API docs and the integration rules. A null default means the parameter is sent only when set, so the API default applies.",
+  "description": "Public descriptions of the MCP tools and their parameters, from the MrScraper Standard Service Reference v1.3. A parameter with a default always sends it; a null default means the parameter is sent only when set.",
   "readme_sections": [
     "Overview",
     "Installation",
@@ -19,78 +19,77 @@
     "url": {
       "name": "url",
       "type": "string",
-      "description": "URL of the page to scrape. Must include the protocol (https://).",
+      "description": "Absolute HTTP or HTTPS URL of the page to process.",
       "default": null,
       "required": true
     },
     "browserRendering": {
       "name": "browserRendering",
       "type": "boolean",
-      "description": "Controls whether the page is loaded in a browser. Leave it out to load the page without a browser first and switch to a browser automatically if the request is blocked. Set true to always load the page in a browser, which JavaScript-heavy sites, SPAs, and pages that load content dynamically need. Set false to never use a browser.",
+      "description": "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true.",
       "default": null,
       "required": false
     },
     "timeout": {
       "name": "timeout",
       "type": "integer",
-      "description": "Maximum seconds to wait for the scrape before the request times out, from 1 to 330. Increase for slow or complex pages. Defaults to 300.",
-      "default": null,
+      "description": "Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages.",
+      "default": 300,
       "required": false
     },
     "warmStart": {
       "name": "warmStart",
       "type": "boolean",
-      "description": "Opens the site's home page first to warm the session before loading the target URL. Useful for sites that expect a normal browsing session before deeper pages.",
-      "default": null,
+      "description": "Warm up session before going directly to the target URL.",
+      "default": false,
       "required": false
     },
     "blockResources": {
       "name": "blockResources",
       "type": "boolean",
-      "description": "Blocks images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage.",
-      "default": null,
+      "description": "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage.",
+      "default": false,
       "required": false
     },
     "waitForSelector": {
       "name": "waitForSelector",
       "type": "string",
-      "description": "Waits until a specific CSS selector or text appears on the page before returning it, such as #results. Up to 500 characters. Useful for content that loads asynchronously after the initial page load.",
+      "description": "Pause until a specific CSS selector or text appears on the page. Useful for content that loads asynchronously after the initial page load. Requires a rendered page. Setting this parameter automatically forces browserRendering to true.",
       "default": null,
       "required": false
     },
     "geoCode": {
       "name": "geoCode",
       "type": "string",
-      "description": "Two-letter country code to load the page from, such as us or gb. Defaults to the United States.",
+      "description": "Two-letter country code to load the page from, sent in lowercase.",
       "default": null,
       "required": false
     },
     "maxAge": {
       "name": "maxAge",
       "type": "integer",
-      "description": "Serves a cached result of the same request when it is newer than this age, in milliseconds, such as 86400000 for 1 day. Up to 604800000 (7 days). 0, the default, always scrapes fresh. A cached result costs the same tokens as the original scrape.",
+      "description": "Return a cached result of the same request when it is newer than the selected age. Set to 0 to always fetch fresh results. A cached result costs the same tokens as the original scrape.",
       "default": 0,
       "required": false
     },
     "maxRetries": {
       "name": "maxRetries",
       "type": "integer",
-      "description": "Maximum number of retries for the request. Omit for no limit.",
+      "description": "Maximum number of retries, as a nonnegative integer. Omit this parameter for no limit.",
       "default": null,
       "required": false
     },
     "htmlScreenshot": {
       "name": "screenshot",
-      "type": "string",
-      "description": "Also captures a screenshot of the rendered page as a base64-encoded PNG: full captures the entire scroll height, top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. Setting it forces browser rendering. Leave it out for no screenshot.",
-      "default": null,
-      "required": false,
-      "pattern": "^(full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
+      "type": "boolean",
+      "description": "Capture a screenshot too (forces browser rendering). Set to true to include a screenshot, or false (default) for none.",
+      "default": false,
+      "required": false
     },
     "screenshotArea": {
       "name": "screenshot",
       "type": "string",
-      "description": "Screenshot area: full captures the entire scroll height (the default), top captures the first viewport, and <width>x<height> sets the viewport size in pixels with an optional -<zoom> percent, such as 1280x800 or 1920x1080-75. Width and height range from 100 to 3840, zoom from 25 to 300. The image is a base64-encoded PNG.",
+      "description": "full (default) captures the entire scroll height, top captures the first viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300.",
       "default": "full",
       "required": false,
       "pattern": "^(full|top|[0-9]{3,4}x[0-9]{3,4}(-[0-9]{2,3})?)$"
@@ -98,43 +97,57 @@
     "includeScreenshot": {
       "name": "screenshot",
       "type": "boolean",
-      "description": "Captures a screenshot of the rendered page as a base64-encoded image. Useful for verifying what the scraper actually saw. Off by default.",
+      "description": "Whether to include a base64 screenshot in the response.",
       "default": false,
       "required": false
     },
-    "html": {
-      "name": "html",
-      "type": "boolean",
-      "description": "Returns the raw HTML of the scraped page in the response. On by default; set false to leave it out.",
-      "default": true,
+    "tokenCap": {
+      "name": "tokenCap",
+      "type": "integer",
+      "description": "Maximum total tokens the scrape and its retries can use. Automatic retries are bounded by this cap, so the total tokens for a single run stay at or below the value you set. Omit for no limit.",
+      "default": null,
+      "required": false
+    },
+    "cookies": {
+      "name": "cookies",
+      "type": "string",
+      "description": "Cookies to send to the target site, as name=value pairs separated by semicolons (URL-encoded), for pages behind a login session. The gateway sends them as the Cookie header and never forwards the parameter itself. A standard Cookie request header works too; this parameter wins when both are sent. Requests with cookies skip the result cache.",
+      "default": null,
       "required": false
     },
     "prompt": {
       "name": "prompt",
       "type": "string",
-      "description": "Description of the data shape you want back, for example fields like title, price, and rating. The prompt only parses the scraped content; it cannot instruct the scraper itself. To shape the output with a JSON schema, append it to the prompt as a Json Schema: section. Defaults to \"Extract all data as complete as possible.\"",
-      "default": null,
+      "description": "Describe the data shape you want back (e.g. fields like title, price, rating). This prompt only parses the scraped content. It cannot instruct the scraper flow itself.",
+      "default": "Extract all data as complete as possible.",
+      "required": false
+    },
+    "html": {
+      "name": "html",
+      "type": "boolean",
+      "description": "Whether to include the page HTML in the response.",
+      "default": true,
       "required": false
     },
     "query": {
       "name": "query",
       "type": "string",
-      "description": "The search query, from 1 to 1000 characters.",
+      "description": "Search query text, trimmed before sending, containing 1 to 1000 characters.",
       "default": null,
       "required": true
     },
     "country": {
       "name": "country",
       "type": "string",
-      "description": "Two-letter country code to run the search from. Defaults to the United States.",
+      "description": "Two-letter country code to search from, sent in lowercase.",
       "default": null,
       "required": false
     },
     "numResults": {
       "name": "numResults",
       "type": "integer",
-      "description": "How many results to return, from 10 to 100. The search may return fewer. Defaults to 10.",
-      "default": null,
+      "description": "Number of search results to request, as an integer from 10 to 100. Fewer results may be returned.",
+      "default": 10,
       "required": false
     },
     "token": {
@@ -196,7 +209,7 @@
     {
       "name": "scrape-html",
       "title": "Scrape HTML",
-      "description": "Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional.",
+      "description": "Retrieve the raw HTML of a page. Browser rendering is optional.",
       "parameters": [
         "url",
         "browserRendering",
@@ -207,10 +220,12 @@
         "geoCode",
         "maxAge",
         "maxRetries",
-        "htmlScreenshot"
+        "htmlScreenshot",
+        "tokenCap",
+        "cookies"
       ],
       "fixed": { "html": true, "markdown": false, "saveResult": true },
-      "response": "The default response body is HTML text. Setting screenshot can make the API return JSON with the HTML and the base64 screenshot; the returned structure is preserved.",
+      "response": "The response body is HTML text. With screenshot set to true, it is JSON with html and the base64 screenshot.",
       "transport_timeout_seconds": null,
       "defaults": {},
       "response_examples": [
@@ -230,17 +245,19 @@
     {
       "name": "scrape-markdown",
       "title": "Scrape Markdown",
-      "description": "Retrieve a page as Markdown. Browser rendering is optional.",
+      "description": "Retrieve a page as clean Markdown. Browser rendering is optional.",
       "parameters": [
         "url",
         "browserRendering",
         "timeout",
-        "geoCode",
         "warmStart",
         "blockResources",
         "waitForSelector",
+        "geoCode",
         "maxAge",
-        "maxRetries"
+        "maxRetries",
+        "tokenCap",
+        "cookies"
       ],
       "fixed": {
         "markdown": true,
@@ -268,15 +285,17 @@
     {
       "name": "get-screenshot",
       "title": "Get screenshot",
-      "description": "Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled.",
+      "description": "Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled.",
       "parameters": [
         "url",
         "screenshotArea",
         "timeout",
-        "geoCode",
         "waitForSelector",
+        "geoCode",
         "maxAge",
-        "maxRetries"
+        "maxRetries",
+        "tokenCap",
+        "cookies"
       ],
       "fixed": {
         "browserRendering": true,
@@ -284,7 +303,7 @@
         "markdown": false,
         "saveResult": true
       },
-      "response": "The response body contains the base64 screenshot. The API can still include an html field, empty or not, although HTML output is off.",
+      "response": "The response body is JSON with the base64 PNG screenshot and the page html, which the API includes although html=false is sent.",
       "transport_timeout_seconds": null,
       "defaults": {},
       "response_examples": [
@@ -351,23 +370,24 @@
     {
       "name": "scrape-json",
       "title": "Scrape JSON",
-      "description": "Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.",
+      "description": "Extract structured JSON from a page using a natural-language prompt.",
       "parameters": [
         "url",
         "prompt",
         "html",
-        "includeScreenshot",
         "browserRendering",
-        "waitForSelector",
+        "timeout",
         "warmStart",
         "blockResources",
-        "timeout",
+        "waitForSelector",
         "geoCode",
         "maxAge",
-        "maxRetries"
+        "maxRetries",
+        "includeScreenshot",
+        "tokenCap"
       ],
       "fixed": { "agent": "general", "saveResult": true },
-      "response": "Extraction results are in the API body's data field and follow the requested schema. Response metadata includes thread_id, token_usage, status, error, runtime, and cookies. html is included by default; markdown, and screenshot unless requested, can be empty strings.",
+      "response": "Extracted data is in the API body's data field, with html unless disabled and screenshot when enabled. Response metadata includes thread_id, token_usage, status, error, runtime, and cookies. markdown, and screenshot when not requested, can be empty strings.",
       "transport_timeout_seconds": null,
       "defaults": {},
       "response_examples": [
