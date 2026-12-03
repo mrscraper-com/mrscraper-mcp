@@ -565,4 +565,27 @@ describe("ChatGPT and Codex tools", () => {
       });
     }
   });
+
+  // MCP _meta key names (2025-06-18): an optional prefix of dot-separated labels
+  // ending in "/", then a name. Microsoft Agent Framework refuses a tool list
+  // that breaks this, so only the frozen ChatGPT tools keep openai/toolInvocation/*.
+  const label = "[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
+  const metaKey = new RegExp(
+    `^(?:${label}(?:\\.${label})*/)?[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$`,
+  );
+  const metaKeys = (tools: unknown[]) =>
+    tools.flatMap((tool) =>
+      Object.keys((tool as { _meta?: object })._meta ?? {}),
+    );
+
+  it("gives other clients only _meta keys MCP's key-name format allows", async () => {
+    const baseUrl = await startApp();
+    for (const credential of [await mintToken(), "valid-key"]) {
+      const keys = metaKeys(await listTools(baseUrl, credential));
+      expect(keys).toContain("openai/outputTemplate");
+      expect(keys.filter((key) => !metaKey.test(key))).toEqual([]);
+    }
+    expect(metaKeys(frozen.tools)).toContain("openai/toolInvocation/invoking");
+    expect(metaKey.test("openai/toolInvocation/invoking")).toBe(false);
+  });
 });

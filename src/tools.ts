@@ -284,11 +284,7 @@ export function registerTools(
         destructiveHint: false,
         openWorldHint: false,
       },
-      _meta: widgetMeta(
-        "status",
-        "Checking your account…",
-        "Account status loaded.",
-      ),
+      _meta: widgetMeta("status"),
     },
     async (input) =>
       asStructured(await statusTool(getToken(), input, dependencies)),
@@ -431,7 +427,7 @@ export function registerTools(
         destructiveHint: false,
         openWorldHint: true,
       },
-      _meta: widgetMeta("webSearch", "Searching the web…", "Search complete."),
+      _meta: widgetMeta("webSearch"),
     },
     async (input) => {
       const { query, ...options } = webSearchInputSchema.parse(input);
