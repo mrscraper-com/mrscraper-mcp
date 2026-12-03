@@ -149,9 +149,22 @@ describe("widget resources", () => {
   });
 
   it("names both metadata keys with the same URI", () => {
-    const meta = widgetMeta("webSearch", "Working…", "Done.");
-    expect(meta.ui).toEqual({ resourceUri: WIDGETS.webSearch.uri });
-    expect(meta["openai/outputTemplate"]).toBe(WIDGETS.webSearch.uri);
+    const meta = widgetMeta("webSearch");
+    expect(meta).toEqual({
+      ui: { resourceUri: WIDGETS.webSearch.uri },
+      "openai/outputTemplate": WIDGETS.webSearch.uri,
+    });
+  });
+
+  it("adds ChatGPT's invocation status only when one is given", () => {
+    expect(
+      widgetMeta("status", { invoking: "Working…", invoked: "Done." }),
+    ).toEqual({
+      ui: { resourceUri: WIDGETS.status.uri },
+      "openai/outputTemplate": WIDGETS.status.uri,
+      "openai/toolInvocation/invoking": "Working…",
+      "openai/toolInvocation/invoked": "Done.",
+    });
   });
 });
 

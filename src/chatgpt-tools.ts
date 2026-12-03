@@ -1,6 +1,8 @@
 // shortcut: ChatGPT and Codex sign-ins get these frozen 0.6.2 tools instead of the v1.3 ones in
 // tools.ts; once OpenAI approves ChatGPT plugin 0.4.2, delete this module so they get v1.3, and resubmit.
 // Their calls still go through the v1.3 request builders.
+// When you delete it, keep passing the invoking/invoked status to widgetMeta for these
+// sign-ins only: other clients must not get the openai/toolInvocation/* keys.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -249,11 +251,10 @@ export function registerChatgptTools(
         destructiveHint: false,
         openWorldHint: false,
       },
-      _meta: widgetMeta(
-        "status",
-        "Checking your account…",
-        "Account status loaded.",
-      ),
+      _meta: widgetMeta("status", {
+        invoking: "Checking your account…",
+        invoked: "Account status loaded.",
+      }),
     },
     async (input) =>
       asStructured(await statusTool(getToken(), input, dependencies)),
@@ -403,7 +404,10 @@ export function registerChatgptTools(
         destructiveHint: false,
         openWorldHint: true,
       },
-      _meta: widgetMeta("webSearch", "Searching the web…", "Search complete."),
+      _meta: widgetMeta("webSearch", {
+        invoking: "Searching the web…",
+        invoked: "Search complete.",
+      }),
     },
     async (input) => {
       const { query, ...options } = webSearchInputSchema.parse(input);
