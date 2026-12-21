@@ -3,6 +3,7 @@
 // Their calls still go through the v1.3 request builders.
 // When you delete it, keep passing the invoking/invoked status to widgetMeta for these
 // sign-ins only: other clients must not get the openai/toolInvocation/* keys.
+// Keep sendFeedback for these sign-ins only, too (ChatGPT plugin 0.6.0).
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -12,6 +13,7 @@ import {
   scrapeBrand,
   scrapeJson,
   webSearch,
+  sendFeedback,
   isScreenshotArea,
   MAX_AGE_LIMIT,
   SCREENSHOT_AREA_PATTERN,
@@ -203,6 +205,67 @@ const webSearchInputSchema = z
       ),
   })
   .strict();
+// Mirrors the body POST /feedback accepts.
+const sendFeedbackInputSchema = z
+  .object({
+    calls: z
+      .array(
+        z
+          .object({
+            tool: z
+              .enum([
+                "scrapeHtml",
+                "scrapeMarkdown",
+                "getScreenshot",
+                "scrapeBrand",
+                "scrapeJson",
+                "webSearch",
+              ])
+              .describe("The MrScraper tool that was called."),
+            target: z
+              .string()
+              .trim()
+              .min(1)
+              .max(2048)
+              .describe(
+                "The URL or search query the call used, from 1 to 2048 characters.",
+              ),
+            rating: z
+              .enum(["good", "partial", "bad"])
+              .describe("How well the call worked."),
+            issue: z
+              .enum([
+                "blocked",
+                "empty",
+                "wrong_content",
+                "missing_fields",
+                "slow",
+                "other",
+              ])
+              .optional()
+              .describe(
+                "What went wrong. Required when the rating is partial or bad.",
+              ),
+            note: z
+              .string()
+              .trim()
+              .max(500)
+              .optional()
+              .describe(
+                "A short note on what went wrong, up to 500 characters.",
+              ),
+          })
+          .strict()
+          .refine((call) => call.rating === "good" || call.issue, {
+            message: "issue is required when the rating is partial or bad",
+            path: ["issue"],
+          }),
+      )
+      .min(1)
+      .max(5)
+      .describe("The calls to rate, from 1 to 5."),
+  })
+  .strict();
 
 const TOOL_DESCRIPTIONS = {
   status:
@@ -218,6 +281,8 @@ const TOOL_DESCRIPTIONS = {
     "Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.",
   webSearch:
     "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+  sendFeedback:
+    "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when a page was blocked, came back empty or wrong, or missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
 } as const;
 
 // The 0.6.2 scrapeHtml screenshot is an area string: the builder is asked for screenshot=true,
@@ -419,5 +484,29 @@ export function registerChatgptTools(
         }),
       );
     },
+  );
+  server.registerTool(
+    "sendFeedback",
+    {
+      title: "Send Feedback",
+      description: TOOL_DESCRIPTIONS.sendFeedback,
+      inputSchema: sendFeedbackInputSchema,
+      outputSchema: apiResponseSchema,
+      annotations: {
+        title: "Send Feedback",
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (input) =>
+      asStructured(
+        await sendFeedback(
+          getToken(),
+          sendFeedbackInputSchema.parse(input),
+          dependencies,
+        ),
+      ),
   );
 }

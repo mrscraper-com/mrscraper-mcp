@@ -1,4 +1,4 @@
-export const VERSION = "0.7.2";
+export const VERSION = "0.8.0";
 
 export const TOOL_NAMES = [
   "status",
@@ -29,6 +29,7 @@ export interface ApiEndpoints {
   apiBaseUrl: string;
   scraperApiUrl: string;
   subscriptionAccounts: string;
+  feedback: string;
 }
 
 function baseUrl(environmentName: string, fallback: string): string {
@@ -50,6 +51,7 @@ export function getApiEndpoints(): ApiEndpoints {
     apiBaseUrl,
     scraperApiUrl,
     subscriptionAccounts: `${apiBaseUrl}/subscription-accounts`,
+    feedback: `${apiBaseUrl}/feedback`,
   };
 }
 

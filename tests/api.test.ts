@@ -8,6 +8,7 @@ import {
   scrapeJson,
   webSearch,
   getSubscriptionAccountApi,
+  sendFeedback,
   type RequestOptions,
 } from "../src/api.js";
 import { request, sanitizeResponseData } from "../src/http.js";
@@ -458,6 +459,47 @@ describe("integration service contract", () => {
     });
     await getSubscriptionAccountApi("test", { fetchFn });
   });
+  it.each([
+    ["an API key", "test", "test"],
+    ["an OAuth access token", "header.payload.signature", undefined],
+  ])(
+    "POSTs feedback to the platform endpoint with %s",
+    async (_credential, token, apiToken) => {
+      const calls: Array<{ url: URL; init: RequestInit }> = [];
+      const fetchFn = mockFetch((url, init) => {
+        calls.push({ url, init });
+        return Response.json({ received: 2 }, { status: 201 });
+      });
+      const feedback = {
+        calls: [
+          {
+            tool: "scrapeMarkdown",
+            target: page,
+            rating: "bad",
+            issue: "wrong_content",
+            note: "Returned the same products as page 1.",
+          },
+          { tool: "webSearch", target: "web scraping", rating: "good" },
+        ],
+      };
+      expect(await sendFeedback(token, feedback, { fetchFn })).toMatchObject({
+        status_code: 201,
+        data: { received: 2 },
+      });
+      expect(calls).toHaveLength(1);
+      const { url, init } = calls[0]!;
+      expect(init.method).toBe("POST");
+      expect(url.href).toBe("https://api.app.mrscraper.com/api/v1/feedback");
+      const headers = init.headers as Record<string, string>;
+      expect(headers).toMatchObject({
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      });
+      expect(headers["x-api-token"]).toBe(apiToken);
+      expect(JSON.parse(String(init.body))).toEqual(feedback);
+    },
+  );
   it("POSTs scrapeJson when the GET URL is longer than 8,000 characters", async () => {
     const calls: Array<{ url: URL; init: RequestInit }> = [];
     const fetchFn = mockFetch((url, init) => {

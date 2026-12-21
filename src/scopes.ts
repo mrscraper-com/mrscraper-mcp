@@ -1,11 +1,7 @@
-import {
-  OAUTH_SCOPES,
-  TOOL_NAMES,
-  type OAuthScope,
-  type ToolName,
-} from "./config.js";
+import { OAUTH_SCOPES, type OAuthScope, type ToolName } from "./config.js";
 
-export const TOOL_SCOPES: Record<ToolName, OAuthScope> = {
+// sendFeedback is listed only for ChatGPT and Codex sign-ins (chatgpt-tools.ts).
+export const TOOL_SCOPES: Record<ToolName | "sendFeedback", OAuthScope> = {
   status: "account:read",
   scrapeHtml: "scrape:read",
   scrapeMarkdown: "scrape:read",
@@ -13,15 +9,13 @@ export const TOOL_SCOPES: Record<ToolName, OAuthScope> = {
   scrapeBrand: "scrape:read",
   scrapeJson: "scrape:read",
   webSearch: "scrape:read",
+  sendFeedback: "scrape:read",
 };
 
 export const ALL_SCOPES: OAuthScope[] = [...OAUTH_SCOPES];
 
-function isToolName(value: unknown): value is ToolName {
-  return (
-    typeof value === "string" &&
-    (TOOL_NAMES as readonly string[]).includes(value)
-  );
+function isToolName(value: unknown): value is keyof typeof TOOL_SCOPES {
+  return typeof value === "string" && Object.hasOwn(TOOL_SCOPES, value);
 }
 
 export function requiredScopesForRequest(body: unknown): OAuthScope[] {

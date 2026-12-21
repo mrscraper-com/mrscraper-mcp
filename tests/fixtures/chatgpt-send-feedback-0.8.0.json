@@ -1,0 +1,148 @@
+{
+  "tools": [
+    {
+      "name": "sendFeedback",
+      "title": "Send Feedback",
+      "description": "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when a page was blocked, came back empty or wrong, or missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
+      "inputSchema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "calls": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tool": {
+                  "type": "string",
+                  "enum": [
+                    "scrapeHtml",
+                    "scrapeMarkdown",
+                    "getScreenshot",
+                    "scrapeBrand",
+                    "scrapeJson",
+                    "webSearch"
+                  ],
+                  "description": "The MrScraper tool that was called."
+                },
+                "target": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048,
+                  "description": "The URL or search query the call used, from 1 to 2048 characters."
+                },
+                "rating": {
+                  "type": "string",
+                  "enum": ["good", "partial", "bad"],
+                  "description": "How well the call worked."
+                },
+                "issue": {
+                  "description": "What went wrong. Required when the rating is partial or bad.",
+                  "type": "string",
+                  "enum": [
+                    "blocked",
+                    "empty",
+                    "wrong_content",
+                    "missing_fields",
+                    "slow",
+                    "other"
+                  ]
+                },
+                "note": {
+                  "description": "A short note on what went wrong, up to 500 characters.",
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": ["tool", "target", "rating"],
+              "additionalProperties": false
+            },
+            "description": "The calls to rate, from 1 to 5."
+          }
+        },
+        "required": ["calls"],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Send Feedback",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "idempotentHint": false
+      },
+      "outputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

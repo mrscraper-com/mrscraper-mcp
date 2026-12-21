@@ -362,3 +362,28 @@ export async function getSubscriptionAccountApi(
     fetchFn,
   });
 }
+
+/** One rated call. The tool's input schema sets the allowed values; the API checks them again. */
+export interface FeedbackCall {
+  /** The MrScraper tool that was called. */
+  tool: string;
+  /** The URL or search query the call used. */
+  target: string;
+  rating: string;
+  issue?: string;
+  note?: string;
+}
+
+/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. */
+export async function sendFeedback(
+  token: string,
+  feedback: { calls: FeedbackCall[] },
+  { fetchFn }: { fetchFn?: typeof fetch } = {},
+): Promise<ApiResponse> {
+  // json also sets Content-Type and accept to application/json.
+  return request("POST", getApiEndpoints().feedback, {
+    json: feedback,
+    headers: getAuthHeaders(token),
+    fetchFn,
+  });
+}
