@@ -1,6 +1,6 @@
 import { normalizeBearerToken } from "./auth.js";
 import { getApiEndpoints } from "./config.js";
-import { request, type ApiResponse } from "./http.js";
+import { redactSensitiveString, request, type ApiResponse } from "./http.js";
 import { isOAuthAccessToken } from "./oauth.js";
 export function getAuthHeaders(token: string): Record<string, string> {
   const apiToken = normalizeBearerToken(token);
@@ -374,15 +374,20 @@ export interface FeedbackCall {
   note?: string;
 }
 
-/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. */
+/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. Tokens and signed-URL parameters in each target and note are redacted first. */
 export async function sendFeedback(
   token: string,
   feedback: { calls: FeedbackCall[] },
   { fetchFn }: { fetchFn?: typeof fetch } = {},
 ): Promise<ApiResponse> {
+  const calls = feedback.calls.map((call) => ({
+    ...call,
+    target: redactSensitiveString(call.target),
+    note: call.note && redactSensitiveString(call.note),
+  }));
   // json also sets Content-Type and accept to application/json.
   return request("POST", getApiEndpoints().feedback, {
-    json: feedback,
+    json: { calls },
     headers: getAuthHeaders(token),
     fetchFn,
   });

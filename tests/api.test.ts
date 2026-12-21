@@ -500,6 +500,38 @@ describe("integration service contract", () => {
       expect(JSON.parse(String(init.body))).toEqual(feedback);
     },
   );
+  it("redacts credentials in feedback targets and notes", async () => {
+    let body: unknown;
+    const fetchFn = mockFetch((_url, init) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ received: 1 }, { status: 201 });
+    });
+    const call = { tool: "scrapeHtml", rating: "bad", issue: "refused" };
+    await sendFeedback(
+      "test",
+      {
+        calls: [
+          {
+            ...call,
+            target:
+              "https://files.example.com/r.pdf?X-Amz-Signature=abc123&x=1",
+            note: "A sign-in page came back for https://example.com/a?token=abc123 instead.",
+          },
+        ],
+      },
+      { fetchFn },
+    );
+    expect(body).toEqual({
+      calls: [
+        {
+          ...call,
+          target:
+            "https://files.example.com/r.pdf?X-Amz-Signature=[REDACTED]&x=1",
+          note: "A sign-in page came back for https://example.com/a?token=[REDACTED] instead.",
+        },
+      ],
+    });
+  });
   it("POSTs scrapeJson when the GET URL is longer than 8,000 characters", async () => {
     const calls: Array<{ url: URL; init: RequestInit }> = [];
     const fetchFn = mockFetch((url, init) => {

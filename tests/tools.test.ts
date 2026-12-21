@@ -535,6 +535,20 @@ describe("ChatGPT and Codex sign-ins", () => {
       await server.close();
     }
   });
+  it("get server instructions that name every tool", async () => {
+    const { client, server } = await connect(fake(), clientId);
+    try {
+      const { tools } = await client.listTools();
+      const names = [...TOOL_NAMES, "sendFeedback"];
+      expect(tools.map((tool) => tool.name)).toEqual(names);
+      for (const name of names) {
+        expect(client.getInstructions()).toContain(`\`${name}\``);
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
   it("send trimmed feedback and get the response envelope", async () => {
     const fetchFn = vi.fn(async () =>
       Response.json({ received: 2 }, { status: 201 }),

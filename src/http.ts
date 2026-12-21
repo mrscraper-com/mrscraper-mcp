@@ -54,7 +54,7 @@ export interface HttpRequestOptions {
   sanitizeData?: boolean;
 }
 
-function redactSensitiveString(value: string): string {
+export function redactSensitiveString(value: string): string {
   return value
     .replace(API_TOKEN_PATTERN, "[REDACTED_API_TOKEN]")
     .replace(AUTHORIZATION_PATTERN, "$1[REDACTED]")

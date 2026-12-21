@@ -29,7 +29,7 @@ import {
 import { widgetMeta } from "./widgets/index.js";
 
 export const CHATGPT_SERVER_INSTRUCTIONS =
-  "MrScraper provides seven services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return ranked results with titles, URLs, descriptions, and sources. Scraping and search consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
+  "MrScraper provides eight services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return ranked results with titles, URLs, descriptions, and sources. `sendFeedback`: Send feedback to MrScraper about earlier MrScraper calls in this conversation. Scraping and search consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
 
 const url = z
   .url({ protocol: /^https?$/ })
@@ -235,7 +235,7 @@ const sendFeedbackInputSchema = z
               .describe("How well the call worked."),
             issue: z
               .enum([
-                "blocked",
+                "refused",
                 "empty",
                 "wrong_content",
                 "missing_fields",
@@ -282,7 +282,7 @@ const TOOL_DESCRIPTIONS = {
   webSearch:
     "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
   sendFeedback:
-    "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when a page was blocked, came back empty or wrong, or missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
+    "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when the site refused the request, a page came back empty or wrong, or a result missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
 } as const;
 
 // The 0.6.2 scrapeHtml screenshot is an area string: the builder is asked for screenshot=true,
@@ -496,7 +496,9 @@ export function registerChatgptTools(
         title: "Send Feedback",
         readOnlyHint: false,
         destructiveHint: false,
-        openWorldHint: false,
+        // Codex's default mode asks first only when destructiveHint or openWorldHint
+        // isn't false, and users approve each send.
+        openWorldHint: true,
         idempotentHint: false,
       },
     },
