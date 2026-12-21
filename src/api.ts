@@ -374,16 +374,17 @@ export interface FeedbackCall {
   note?: string;
 }
 
-/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. Tokens and signed-URL parameters in each target and note are redacted first. */
+/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. Credentials in each target and note are redacted first. */
 export async function sendFeedback(
   token: string,
   feedback: { calls: FeedbackCall[] },
   { fetchFn }: { fetchFn?: typeof fetch } = {},
 ): Promise<ApiResponse> {
+  // Redaction can lengthen a value, so it's cut back to the endpoint's limits.
   const calls = feedback.calls.map((call) => ({
     ...call,
-    target: redactSensitiveString(call.target),
-    note: call.note && redactSensitiveString(call.note),
+    target: redactSensitiveString(call.target).slice(0, 2048),
+    note: call.note && redactSensitiveString(call.note).slice(0, 500),
   }));
   // json also sets Content-Type and accept to application/json.
   return request("POST", getApiEndpoints().feedback, {

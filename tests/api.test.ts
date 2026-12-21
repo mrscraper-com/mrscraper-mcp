@@ -11,7 +11,11 @@ import {
   sendFeedback,
   type RequestOptions,
 } from "../src/api.js";
-import { request, sanitizeResponseData } from "../src/http.js";
+import {
+  redactSensitiveString,
+  request,
+  sanitizeResponseData,
+} from "../src/http.js";
 
 function mockFetch(
   implementation: (url: URL, init: RequestInit) => Response | Promise<Response>,
@@ -71,6 +75,36 @@ describe("HTTP helpers", () => {
         latestApiToken: "[REDACTED]",
       },
     });
+  });
+
+  it.each([
+    "access_token",
+    "id_token",
+    "refresh_token",
+    "key",
+    "password",
+    "secret",
+    "client_secret",
+    "X-Goog-Credential",
+    "X-Goog-Signature",
+  ])("redacts the %s URL parameter", (key) => {
+    expect(
+      redactSensitiveString(`https://example.com/a?${key}=abc123&x=1`),
+    ).toBe(`https://example.com/a?${key}=[REDACTED]&x=1`);
+  });
+
+  it("redacts URL userinfo and OAuth fragment tokens", () => {
+    expect(redactSensitiveString("https://user:abc123@example.com/a")).toBe(
+      "https://[REDACTED]@example.com/a",
+    );
+    expect(redactSensitiveString("https://example.com/@user?x=a@b")).toBe(
+      "https://example.com/@user?x=a@b",
+    );
+    expect(
+      redactSensitiveString(
+        "https://example.com/cb#access_token=abc123&token_type=bearer",
+      ),
+    ).toBe("https://example.com/cb#access_token=[REDACTED]&token_type=bearer");
   });
 
   it("preserves non-JSON response bodies exactly", async () => {
@@ -528,6 +562,39 @@ describe("integration service contract", () => {
           target:
             "https://files.example.com/r.pdf?X-Amz-Signature=[REDACTED]&x=1",
           note: "A sign-in page came back for https://example.com/a?token=[REDACTED] instead.",
+        },
+      ],
+    });
+  });
+  it("cuts redacted feedback back to the endpoint's limits", async () => {
+    let body: unknown;
+    const fetchFn = mockFetch((_url, init) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ received: 1 }, { status: 201 });
+    });
+    const path = "a".repeat(2020);
+    const words = "a".repeat(492);
+    const call = { tool: "scrapeHtml", rating: "bad", issue: "refused" };
+    // 2048 and 500 characters, each 9 longer once x becomes [REDACTED].
+    await sendFeedback(
+      "test",
+      {
+        calls: [
+          {
+            ...call,
+            target: `https://example.com/${path}?token=x`,
+            note: `${words}?token=x`,
+          },
+        ],
+      },
+      { fetchFn },
+    );
+    expect(body).toEqual({
+      calls: [
+        {
+          ...call,
+          target: `https://example.com/${path}?token=[`,
+          note: `${words}?token=[`,
         },
       ],
     });

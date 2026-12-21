@@ -34,8 +34,11 @@ const SENSITIVE_DATA_KEYS = new Set([
 const API_TOKEN_PATTERN = /\batk_[A-Za-z0-9_-]{12,}\b/g;
 const AUTHORIZATION_PATTERN = /(authorization\s*:\s*bearer\s+)[^\s'"\\]+/gi;
 const API_HEADER_PATTERN = /(x-api-token\s*:\s*)[^\s'"\\]+/gi;
+// Query parameters, and OAuth fragment parameters after "#", that carry credentials.
 const SIGNED_QUERY_PATTERN =
-  /([?&](?:token|api[_-]?key|signature|sig|x-amz-(?:credential|security-token|signature))=)[^&\s'"\\]+/gi;
+  /([?&#](?:(?:access_|id_|refresh_)?token|api[_-]?key|key|password|(?:client_)?secret|signature|sig|x-amz-(?:credential|security-token|signature)|x-goog-(?:credential|signature))=)[^&\s'"\\]+/gi;
+// https://user:pass@host: everything between "://" and the last "@" before the path.
+const URL_USERINFO_PATTERN = /(:\/\/)[^\s/?#'"\\]+@/g;
 
 export interface ApiResponse {
   status_code: number | null;
@@ -59,7 +62,8 @@ export function redactSensitiveString(value: string): string {
     .replace(API_TOKEN_PATTERN, "[REDACTED_API_TOKEN]")
     .replace(AUTHORIZATION_PATTERN, "$1[REDACTED]")
     .replace(API_HEADER_PATTERN, "$1[REDACTED]")
-    .replace(SIGNED_QUERY_PATTERN, "$1[REDACTED]");
+    .replace(SIGNED_QUERY_PATTERN, "$1[REDACTED]")
+    .replace(URL_USERINFO_PATTERN, "$1[REDACTED]@");
 }
 
 export function sanitizeResponseData(
