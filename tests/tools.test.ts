@@ -536,3 +536,45 @@ describe("ChatGPT and Codex sign-ins", () => {
     }
   });
 });
+
+describe("Claude sign-ins", () => {
+  const page = "https://example.com";
+  it.each([
+    "https://claude.ai/oauth/mcp-oauth-client-metadata",
+    "https://claude.ai/oauth/claude-code-client-metadata",
+  ])(
+    "get no cookies, warmStart or blocked-page fallback (%s)",
+    async (clientId) => {
+      const fetchFn = fake();
+      const { client, server } = await connect(fetchFn, clientId);
+      try {
+        const { tools } = await client.listTools();
+        expect(JSON.stringify(tools)).not.toMatch(
+          /cookies|warmStart|if blocked/,
+        );
+        for (const [name, extra] of [
+          ["scrapeHtml", { cookies: "a=b" }],
+          ["scrapeMarkdown", { warmStart: true }],
+          ["getScreenshot", { cookies: "a=b" }],
+          ["scrapeJson", { warmStart: true }],
+        ] as const) {
+          const refused = await client.callTool({
+            name,
+            arguments: { url: page, ...extra },
+          });
+          expect(refused.isError, name).toBe(true);
+        }
+        expect(fetchFn).not.toHaveBeenCalled();
+        const result = await client.callTool({
+          name: "scrapeHtml",
+          arguments: { url: page },
+        });
+        expect(result.isError).not.toBe(true);
+        expect(fetchFn).toHaveBeenCalledOnce();
+      } finally {
+        await client.close();
+        await server.close();
+      }
+    },
+  );
+});

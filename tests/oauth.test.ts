@@ -552,7 +552,10 @@ describe("ChatGPT and Codex tools", () => {
 
   it("serves the standard tools to other OAuth clients and API keys", async () => {
     const baseUrl = await startApp();
-    for (const credential of [await mintToken(), "valid-key"]) {
+    for (const credential of [
+      await mintToken({ clientId: "registered-client" }),
+      "valid-key",
+    ]) {
       const tools = await listTools(baseUrl, credential);
       expect(tools).not.toEqual(frozen.tools);
       expect(
