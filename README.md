@@ -610,7 +610,7 @@ HTTP and network failures set `isError: true` on the MCP tool result and include
 
 ### Configuration
 
-Tools authenticate through the connection.
+Tools authenticate through the connection. Claude and Claude Code sign-ins (OAuth client IDs starting with `https://claude.ai/oauth/`) get the page tools without the `cookies` and `warmStart` inputs, for Anthropic's directory policy, and their `browserRendering` description says to omit it to let MrScraper decide whether the page needs a browser.
 
 For local stdio:
 

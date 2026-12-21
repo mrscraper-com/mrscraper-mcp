@@ -9,7 +9,11 @@ import {
   CHATGPT_SERVER_INSTRUCTIONS,
   registerChatgptTools,
 } from "./chatgpt-tools.js";
-import { OPENAI_OAUTH_CLIENT_PREFIX, VERSION } from "./config.js";
+import {
+  CLAUDE_OAUTH_CLIENT_PREFIX,
+  OPENAI_OAUTH_CLIENT_PREFIX,
+  VERSION,
+} from "./config.js";
 import { registerTools, type ToolDependencies } from "./tools.js";
 import { registerWidgets } from "./widgets/index.js";
 
@@ -24,21 +28,24 @@ export function createMrscraperServer(
   context: McpRequestContext,
   options: ServerFactoryOptions = {},
 ): McpServer {
+  const clientId = context.authInfo?.clientId;
   // ChatGPT and Codex sign-ins keep the 0.6.2 tools for now (see chatgpt-tools.ts).
-  const chatgpt = context.authInfo?.clientId?.startsWith(
-    OPENAI_OAUTH_CLIENT_PREFIX,
-  );
+  const chatgpt = clientId?.startsWith(OPENAI_OAUTH_CLIENT_PREFIX);
   const server = new McpServer(
     { name: "MrScraper MCP Server", version: VERSION },
     {
       instructions: chatgpt ? CHATGPT_SERVER_INSTRUCTIONS : SERVER_INSTRUCTIONS,
     },
   );
-  (chatgpt ? registerChatgptTools : registerTools)(
-    server,
-    () => (options.resolveToken || resolveApiToken)(context),
-    options,
-  );
+  const getToken = () => (options.resolveToken || resolveApiToken)(context);
+  if (chatgpt) registerChatgptTools(server, getToken, options);
+  else
+    registerTools(
+      server,
+      getToken,
+      options,
+      clientId?.startsWith(CLAUDE_OAUTH_CLIENT_PREFIX) ? "claude" : "default",
+    );
   registerWidgets(server);
   return server;
 }

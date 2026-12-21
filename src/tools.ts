@@ -13,6 +13,7 @@ import {
   MAX_AGE_LIMIT,
   SCREENSHOT_AREA_PATTERN,
 } from "./api.js";
+import { type ToolSurface } from "./config.js";
 import { widgetMeta } from "./widgets/index.js";
 
 export interface ToolDependencies {
@@ -266,10 +267,29 @@ export const TOOL_DESCRIPTIONS = {
     "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
 } as const;
 
+// Anthropic's directory refused cookies, warm start and switching to a browser when a site
+// blocks the request (Claude plugin 0.6.0, 2026-12-07). Claude sign-ins get the page tools
+// without them, with the browserRendering wording the directory accepted in the plugin.
+const claudeBrowserRendering = browserRendering.describe(
+  "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to let MrScraper decide whether the page needs one. waitForSelector forces true.",
+);
+function inputSchemaFor(
+  schema: z.ZodObject,
+  surface: ToolSurface,
+): z.ZodObject {
+  if (surface === "default") return schema;
+  // Rest instead of .omit(), which throws for keys a schema lacks; keeps the key order.
+  const { cookies: _cookies, warmStart: _warmStart, ...shape } = schema.shape;
+  if ("browserRendering" in shape)
+    shape.browserRendering = claudeBrowserRendering;
+  return z.strictObject(shape);
+}
+
 export function registerTools(
   server: McpServer,
   getToken: () => string,
   dependencies: ToolDependencies = {},
+  surface: ToolSurface = "default",
 ): void {
   server.registerTool(
     "status",
@@ -284,11 +304,7 @@ export function registerTools(
         destructiveHint: false,
         openWorldHint: false,
       },
-      _meta: widgetMeta(
-        "status",
-        "Checking your account…",
-        "Account status loaded.",
-      ),
+      _meta: widgetMeta("status"),
     },
     async (input) =>
       asStructured(await statusTool(getToken(), input, dependencies)),
@@ -298,7 +314,7 @@ export function registerTools(
     {
       title: "Scrape HTML",
       description: TOOL_DESCRIPTIONS.scrapeHtml,
-      inputSchema: scrapeHtmlInputSchema,
+      inputSchema: inputSchemaFor(scrapeHtmlInputSchema, surface),
       outputSchema: apiResponseSchema,
       annotations: {
         title: "Scrape HTML",
@@ -323,7 +339,7 @@ export function registerTools(
     {
       title: "Scrape Markdown",
       description: TOOL_DESCRIPTIONS.scrapeMarkdown,
-      inputSchema: scrapeMarkdownInputSchema,
+      inputSchema: inputSchemaFor(scrapeMarkdownInputSchema, surface),
       outputSchema: apiResponseSchema,
       annotations: {
         title: "Scrape Markdown",
@@ -348,7 +364,7 @@ export function registerTools(
     {
       title: "Get Screenshot",
       description: TOOL_DESCRIPTIONS.getScreenshot,
-      inputSchema: getScreenshotInputSchema,
+      inputSchema: inputSchemaFor(getScreenshotInputSchema, surface),
       outputSchema: apiResponseSchema,
       annotations: {
         title: "Get Screenshot",
@@ -398,7 +414,7 @@ export function registerTools(
     {
       title: "Scrape JSON",
       description: TOOL_DESCRIPTIONS.scrapeJson,
-      inputSchema: scrapeJsonInputSchema,
+      inputSchema: inputSchemaFor(scrapeJsonInputSchema, surface),
       outputSchema: apiResponseSchema,
       annotations: {
         title: "Scrape JSON",
@@ -431,7 +447,7 @@ export function registerTools(
         destructiveHint: false,
         openWorldHint: true,
       },
-      _meta: widgetMeta("webSearch", "Searching the web…", "Search complete."),
+      _meta: widgetMeta("webSearch"),
     },
     async (input) => {
       const { query, ...options } = webSearchInputSchema.parse(input);

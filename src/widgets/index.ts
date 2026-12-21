@@ -38,17 +38,29 @@ export function widgetHtml(name: WidgetName): string {
   );
 }
 
+// Status lines ChatGPT shows while a widget tool runs and when it finishes.
+export interface InvocationStatus {
+  invoking: string;
+  invoked: string;
+}
+
+// Links a tool to its widget for MCP Apps hosts (ui.resourceUri) and ChatGPT
+// (openai/outputTemplate). The openai/toolInvocation/* keys are added only when
+// a status is given: their names have a second "/", which the MCP _meta key
+// format does not allow, and strict clients such as Microsoft Agent Framework
+// refuse the whole tool list over them. Only ChatGPT and Codex sign-ins get them.
 export function widgetMeta(
   name: WidgetName,
-  invoking: string,
-  invoked: string,
+  status?: InvocationStatus,
 ): Record<string, unknown> {
   const { uri } = WIDGETS[name];
   return {
     ui: { resourceUri: uri },
     "openai/outputTemplate": uri,
-    "openai/toolInvocation/invoking": invoking,
-    "openai/toolInvocation/invoked": invoked,
+    ...(status && {
+      "openai/toolInvocation/invoking": status.invoking,
+      "openai/toolInvocation/invoked": status.invoked,
+    }),
   };
 }
 
