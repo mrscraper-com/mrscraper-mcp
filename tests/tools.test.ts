@@ -535,6 +535,100 @@ describe("ChatGPT and Codex sign-ins", () => {
       await server.close();
     }
   });
+  it("get server instructions that name every tool", async () => {
+    const { client, server } = await connect(fake(), clientId);
+    try {
+      const { tools } = await client.listTools();
+      const names = [...TOOL_NAMES, "sendFeedback"];
+      expect(tools.map((tool) => tool.name)).toEqual(names);
+      for (const name of names) {
+        expect(client.getInstructions()).toContain(`\`${name}\``);
+      }
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it("send trimmed feedback and get the response envelope", async () => {
+    const fetchFn = vi.fn(async () =>
+      Response.json({ received: 2 }, { status: 201 }),
+    ) as unknown as typeof fetch;
+    const { client, server } = await connect(fetchFn, clientId);
+    const bad = {
+      tool: "scrapeMarkdown",
+      target: page,
+      rating: "bad",
+      issue: "wrong_content",
+      note: "Same products as page 1.",
+    };
+    const good = { tool: "webSearch", target: "web scraping", rating: "good" };
+    try {
+      const result = await client.callTool({
+        name: "sendFeedback",
+        arguments: {
+          calls: [{ ...bad, target: ` ${page} `, note: ` ${bad.note} ` }, good],
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      expect(result.structuredContent).toEqual({
+        status_code: 201,
+        data: { received: 2 },
+        headers: expect.any(Object),
+      });
+      const [, init] = vi.mocked(fetchFn).mock.calls[0]!;
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({ calls: [bad, good] });
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it("refuse feedback outside the endpoint's rules before calling upstream", async () => {
+    const fetchFn = fake();
+    const { client, server } = await connect(fetchFn, clientId);
+    const good = { tool: "scrapeMarkdown", target: page, rating: "good" };
+    try {
+      for (const [label, args] of [
+        ["no calls", { calls: [] }],
+        ["six calls", { calls: Array(6).fill(good) }],
+        [
+          "partial without an issue",
+          { calls: [{ ...good, rating: "partial" }] },
+        ],
+        ["bad without an issue", { calls: [{ ...good, rating: "bad" }] }],
+        ["a long note", { calls: [{ ...good, note: "a".repeat(501) }] }],
+        ["a blank target", { calls: [{ ...good, target: " " }] }],
+        ["a long target", { calls: [{ ...good, target: "a".repeat(2049) }] }],
+        ["status as the tool", { calls: [{ ...good, tool: "status" }] }],
+        ["an unknown issue", { calls: [{ ...good, issue: "broken" }] }],
+        ["an unknown field", { calls: [{ ...good, page: "<html>" }] }],
+        ["an unknown argument", { calls: [good], conversation: "hi" }],
+      ] as const) {
+        const refused = await client.callTool({
+          name: "sendFeedback",
+          arguments: args,
+        });
+        expect(refused.isError, label).toBe(true);
+      }
+      expect(fetchFn).not.toHaveBeenCalled();
+      const limits = {
+        ...good,
+        target: "a".repeat(2048),
+        rating: "partial",
+        issue: "slow",
+        note: "a".repeat(500),
+      };
+      const accepted = await client.callTool({
+        name: "sendFeedback",
+        arguments: { calls: [...Array(4).fill(good), limits] },
+      });
+      expect(accepted.isError).not.toBe(true);
+      expect(fetchFn).toHaveBeenCalledOnce();
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
 });
 
 describe("Claude sign-ins", () => {
@@ -549,6 +643,7 @@ describe("Claude sign-ins", () => {
       const { client, server } = await connect(fetchFn, clientId);
       try {
         const { tools } = await client.listTools();
+        expect(tools.map((tool) => tool.name)).toEqual([...TOOL_NAMES]);
         expect(JSON.stringify(tools)).not.toMatch(
           /cookies|warmStart|if blocked/,
         );

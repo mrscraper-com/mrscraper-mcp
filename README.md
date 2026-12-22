@@ -610,7 +610,7 @@ HTTP and network failures set `isError: true` on the MCP tool result and include
 
 ### Configuration
 
-Tools authenticate through the connection. Claude and Claude Code sign-ins (OAuth client IDs starting with `https://claude.ai/oauth/`) get the page tools without the `cookies` and `warmStart` inputs, for Anthropic's directory policy, and their `browserRendering` description says to omit it to let MrScraper decide whether the page needs a browser.
+Tools authenticate through the connection. Claude and Claude Code sign-ins (OAuth client IDs starting with `https://claude.ai/oauth/`) get the page tools without the `cookies` and `warmStart` inputs, for Anthropic's directory policy, and their `browserRendering` description says to omit it to let MrScraper decide whether the page needs a browser. ChatGPT and Codex sign-ins (OAuth client IDs starting with `https://chatgpt.com/oauth/`) also get `sendFeedback`, which rates earlier MrScraper calls in the conversation (tool, URL or query, rating, issue, and a short note) and sends the ratings to the platform's `POST /api/v1/feedback`; it requires `scrape:read`.
 
 For local stdio:
 
@@ -648,7 +648,7 @@ Supported hosts can render self-contained search and account widgets. The accoun
 | `MRSCRAPER_OAUTH_JWKS_URL`       | `<issuer>/.well-known/jwks.json` | Token verification keys.                                                                                          |
 | `MRSCRAPER_ALLOWED_ORIGINS`      | unset                            | Additional exact browser origins.                                                                                 |
 | `MRSCRAPER_GLAMA_CLAIM`          | hosted server's token            | Glama ownership token served at `/.well-known/glama.json` and `/mcp/.well-known/glama.json`; empty disables both. |
-| `MRSCRAPER_API_BASE_URL`         | platform API                     | Account endpoint override.                                                                                        |
+| `MRSCRAPER_API_BASE_URL`         | platform API                     | Account and feedback endpoint override.                                                                           |
 | `MRSCRAPER_FETCH_BASE_URL`       | Scraper API                      | Scraping/search endpoint override.                                                                                |
 | `MRSCRAPER_LOG_HTTP_PAYLOAD`     | off                              | Request-body diagnostics for trusted environments.                                                                |
 | `MRSCRAPER_LOG_HTTP_PAYLOAD_MAX` | `8192`                           | Maximum diagnostic payload length.                                                                                |

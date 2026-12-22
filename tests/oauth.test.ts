@@ -132,6 +132,8 @@ async function startApp(
       });
     } else if (request.path === "/" && request.method === "GET") {
       response.json({ html: "<h1>Example Domain</h1>", error: null });
+    } else if (request.path === "/feedback" && request.method === "POST") {
+      response.status(201).json({ received: request.body.calls.length });
     } else if (request.path === "/subscription-accounts") {
       response.json({
         stripeStatus: "active",
@@ -176,6 +178,18 @@ async function startApp(
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
+const FEEDBACK = {
+  calls: [
+    {
+      tool: "scrapeMarkdown",
+      target: "https://example.com",
+      rating: "bad",
+      issue: "empty",
+      note: "The page came back empty.",
+    },
+  ],
+};
+
 function toolCall(baseUrl: string, name: string, token?: string) {
   return fetch(`${baseUrl}/mcp`, {
     method: "POST",
@@ -195,13 +209,15 @@ function toolCall(baseUrl: string, name: string, token?: string) {
             ? {}
             : name === "webSearch"
               ? { query: "MrScraper" }
-              : { url: "https://example.com" },
+              : name === "sendFeedback"
+                ? FEEDBACK
+                : { url: "https://example.com" },
       },
     }),
   });
 }
 
-async function expectToolSuccess(response: Response) {
+async function expectToolSuccess(response: Response, status = 200) {
   expect(response.status).toBe(200);
   const text = await response.text();
   const event = text.split("\n").find((line) => line.startsWith("data: "));
@@ -209,7 +225,9 @@ async function expectToolSuccess(response: Response) {
   expect(message).not.toHaveProperty("error");
   expect(message.result).toBeDefined();
   expect(message.result.isError).not.toBe(true);
-  expect(message.result.structuredContent).toMatchObject({ status_code: 200 });
+  expect(message.result.structuredContent).toMatchObject({
+    status_code: status,
+  });
   return message.result.structuredContent;
 }
 
@@ -223,7 +241,9 @@ describe("token shape detection", () => {
 
 describe("scope mapping", () => {
   it("covers every registered tool", () => {
-    expect(Object.keys(TOOL_SCOPES).sort()).toEqual([...TOOL_NAMES].sort());
+    expect(Object.keys(TOOL_SCOPES).sort()).toEqual(
+      [...TOOL_NAMES, "sendFeedback"].sort(),
+    );
   });
 
   it("gates only tools/call", () => {
@@ -241,6 +261,12 @@ describe("scope mapping", () => {
         params: { name: "status" },
       }),
     ).toEqual(["account:read"]);
+    expect(
+      requiredScopesForRequest({
+        method: "tools/call",
+        params: { name: "sendFeedback" },
+      }),
+    ).toEqual(["scrape:read"]);
   });
 
   it("unions the scopes a batched payload needs", () => {
@@ -539,15 +565,52 @@ describe("ChatGPT and Codex tools", () => {
       "utf8",
     ),
   ) as { tools: unknown[] };
+  // sendFeedback, added after the 0.6.2 tools in 0.8.0 for ChatGPT plugin 0.6.0.
+  const added = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/chatgpt-send-feedback-0.8.0.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { tools: unknown[] };
 
   it.each([
     "https://chatgpt.com/oauth/client.json",
     "https://chatgpt.com/oauth/codex/client.json",
-  ])("serves the 0.6.2 tools to the OAuth client %s", async (clientId) => {
-    const baseUrl = await startApp();
-    expect(await listTools(baseUrl, await mintToken({ clientId }))).toEqual(
-      frozen.tools,
+  ])(
+    "serves the 0.6.2 tools and sendFeedback to the OAuth client %s",
+    async (clientId) => {
+      const baseUrl = await startApp();
+      expect(await listTools(baseUrl, await mintToken({ clientId }))).toEqual([
+        ...frozen.tools,
+        ...added.tools,
+      ]);
+    },
+  );
+
+  it("runs sendFeedback only with scrape:read, as the ChatGPT user", async () => {
+    const requests: UpstreamRequest[] = [];
+    const baseUrl = await startApp(oauthConfig(), requests);
+    const clientId = "https://chatgpt.com/oauth/client.json";
+    const accountOnly = await mintToken({ clientId, scope: "account:read" });
+    expect((await toolCall(baseUrl, "sendFeedback", accountOnly)).status).toBe(
+      403,
     );
+    expect(requests).toEqual([]);
+
+    const token = await mintToken({ clientId });
+    const data = await expectToolSuccess(
+      await toolCall(baseUrl, "sendFeedback", token),
+      201,
+    );
+    expect(data.data).toEqual({ received: 1 });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      authorization: `Bearer ${token}`,
+      apiToken: undefined,
+      body: FEEDBACK,
+    });
+    expect(requests[0]!.url.pathname).toBe("/feedback");
   });
 
   it("serves the standard tools to other OAuth clients and API keys", async () => {
@@ -557,6 +620,7 @@ describe("ChatGPT and Codex tools", () => {
       "valid-key",
     ]) {
       const tools = await listTools(baseUrl, credential);
+      expect(tools.map((tool) => tool.name)).toEqual([...TOOL_NAMES]);
       expect(tools).not.toEqual(frozen.tools);
       expect(
         tools.find((tool) => tool.name === "scrapeHtml")!.inputSchema

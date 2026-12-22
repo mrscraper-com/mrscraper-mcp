@@ -19,6 +19,7 @@ describe("CLI endpoint configuration", () => {
       scraperApiUrl: "https://api.mrscraper.com",
       subscriptionAccounts:
         "https://api.app.mrscraper.com/api/v1/subscription-accounts",
+      feedback: "https://api.app.mrscraper.com/api/v1/feedback",
     });
   });
 
@@ -30,6 +31,7 @@ describe("CLI endpoint configuration", () => {
       scraperApiUrl: "http://127.0.0.1:8002",
       subscriptionAccounts:
         "http://127.0.0.1:8001/api/v1/subscription-accounts",
+      feedback: "http://127.0.0.1:8001/api/v1/feedback",
     });
   });
 });

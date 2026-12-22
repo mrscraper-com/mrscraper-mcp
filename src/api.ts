@@ -1,6 +1,6 @@
 import { normalizeBearerToken } from "./auth.js";
 import { getApiEndpoints } from "./config.js";
-import { request, type ApiResponse } from "./http.js";
+import { redactSensitiveString, request, type ApiResponse } from "./http.js";
 import { isOAuthAccessToken } from "./oauth.js";
 export function getAuthHeaders(token: string): Record<string, string> {
   const apiToken = normalizeBearerToken(token);
@@ -359,6 +359,37 @@ export async function getSubscriptionAccountApi(
   return request("GET", getApiEndpoints().subscriptionAccounts, {
     sanitizeData: false,
     headers: { accept: "application/json", ...getAuthHeaders(token) },
+    fetchFn,
+  });
+}
+
+/** One rated call. The tool's input schema sets the allowed values; the API checks them again. */
+export interface FeedbackCall {
+  /** The MrScraper tool that was called. */
+  tool: string;
+  /** The URL or search query the call used. */
+  target: string;
+  rating: string;
+  issue?: string;
+  note?: string;
+}
+
+/** Send ratings of earlier MrScraper calls to the platform's feedback endpoint. Credentials in each target and note are redacted first. */
+export async function sendFeedback(
+  token: string,
+  feedback: { calls: FeedbackCall[] },
+  { fetchFn }: { fetchFn?: typeof fetch } = {},
+): Promise<ApiResponse> {
+  // Redaction can lengthen a value, so it's cut back to the endpoint's limits.
+  const calls = feedback.calls.map((call) => ({
+    ...call,
+    target: redactSensitiveString(call.target).slice(0, 2048),
+    note: call.note && redactSensitiveString(call.note).slice(0, 500),
+  }));
+  // json also sets Content-Type and accept to application/json.
+  return request("POST", getApiEndpoints().feedback, {
+    json: { calls },
+    headers: getAuthHeaders(token),
     fetchFn,
   });
 }

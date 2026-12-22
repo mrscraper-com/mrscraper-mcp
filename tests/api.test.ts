@@ -8,9 +8,14 @@ import {
   scrapeJson,
   webSearch,
   getSubscriptionAccountApi,
+  sendFeedback,
   type RequestOptions,
 } from "../src/api.js";
-import { request, sanitizeResponseData } from "../src/http.js";
+import {
+  redactSensitiveString,
+  request,
+  sanitizeResponseData,
+} from "../src/http.js";
 
 function mockFetch(
   implementation: (url: URL, init: RequestInit) => Response | Promise<Response>,
@@ -70,6 +75,36 @@ describe("HTTP helpers", () => {
         latestApiToken: "[REDACTED]",
       },
     });
+  });
+
+  it.each([
+    "access_token",
+    "id_token",
+    "refresh_token",
+    "key",
+    "password",
+    "secret",
+    "client_secret",
+    "X-Goog-Credential",
+    "X-Goog-Signature",
+  ])("redacts the %s URL parameter", (key) => {
+    expect(
+      redactSensitiveString(`https://example.com/a?${key}=abc123&x=1`),
+    ).toBe(`https://example.com/a?${key}=[REDACTED]&x=1`);
+  });
+
+  it("redacts URL userinfo and OAuth fragment tokens", () => {
+    expect(redactSensitiveString("https://user:abc123@example.com/a")).toBe(
+      "https://[REDACTED]@example.com/a",
+    );
+    expect(redactSensitiveString("https://example.com/@user?x=a@b")).toBe(
+      "https://example.com/@user?x=a@b",
+    );
+    expect(
+      redactSensitiveString(
+        "https://example.com/cb#access_token=abc123&token_type=bearer",
+      ),
+    ).toBe("https://example.com/cb#access_token=[REDACTED]&token_type=bearer");
   });
 
   it("preserves non-JSON response bodies exactly", async () => {
@@ -457,6 +492,112 @@ describe("integration service contract", () => {
       return Response.json({ data: { tokenLimit: 100 } });
     });
     await getSubscriptionAccountApi("test", { fetchFn });
+  });
+  it.each([
+    ["an API key", "test", "test"],
+    ["an OAuth access token", "header.payload.signature", undefined],
+  ])(
+    "POSTs feedback to the platform endpoint with %s",
+    async (_credential, token, apiToken) => {
+      const calls: Array<{ url: URL; init: RequestInit }> = [];
+      const fetchFn = mockFetch((url, init) => {
+        calls.push({ url, init });
+        return Response.json({ received: 2 }, { status: 201 });
+      });
+      const feedback = {
+        calls: [
+          {
+            tool: "scrapeMarkdown",
+            target: page,
+            rating: "bad",
+            issue: "wrong_content",
+            note: "Returned the same products as page 1.",
+          },
+          { tool: "webSearch", target: "web scraping", rating: "good" },
+        ],
+      };
+      expect(await sendFeedback(token, feedback, { fetchFn })).toMatchObject({
+        status_code: 201,
+        data: { received: 2 },
+      });
+      expect(calls).toHaveLength(1);
+      const { url, init } = calls[0]!;
+      expect(init.method).toBe("POST");
+      expect(url.href).toBe("https://api.app.mrscraper.com/api/v1/feedback");
+      const headers = init.headers as Record<string, string>;
+      expect(headers).toMatchObject({
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        accept: "application/json",
+      });
+      expect(headers["x-api-token"]).toBe(apiToken);
+      expect(JSON.parse(String(init.body))).toEqual(feedback);
+    },
+  );
+  it("redacts credentials in feedback targets and notes", async () => {
+    let body: unknown;
+    const fetchFn = mockFetch((_url, init) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ received: 1 }, { status: 201 });
+    });
+    const call = { tool: "scrapeHtml", rating: "bad", issue: "refused" };
+    await sendFeedback(
+      "test",
+      {
+        calls: [
+          {
+            ...call,
+            target:
+              "https://files.example.com/r.pdf?X-Amz-Signature=abc123&x=1",
+            note: "A sign-in page came back for https://example.com/a?token=abc123 instead.",
+          },
+        ],
+      },
+      { fetchFn },
+    );
+    expect(body).toEqual({
+      calls: [
+        {
+          ...call,
+          target:
+            "https://files.example.com/r.pdf?X-Amz-Signature=[REDACTED]&x=1",
+          note: "A sign-in page came back for https://example.com/a?token=[REDACTED] instead.",
+        },
+      ],
+    });
+  });
+  it("cuts redacted feedback back to the endpoint's limits", async () => {
+    let body: unknown;
+    const fetchFn = mockFetch((_url, init) => {
+      body = JSON.parse(String(init.body));
+      return Response.json({ received: 1 }, { status: 201 });
+    });
+    const path = "a".repeat(2020);
+    const words = "a".repeat(492);
+    const call = { tool: "scrapeHtml", rating: "bad", issue: "refused" };
+    // 2048 and 500 characters, each 9 longer once x becomes [REDACTED].
+    await sendFeedback(
+      "test",
+      {
+        calls: [
+          {
+            ...call,
+            target: `https://example.com/${path}?token=x`,
+            note: `${words}?token=x`,
+          },
+        ],
+      },
+      { fetchFn },
+    );
+    expect(body).toEqual({
+      calls: [
+        {
+          ...call,
+          target: `https://example.com/${path}?token=[`,
+          note: `${words}?token=[`,
+        },
+      ],
+    });
   });
   it("POSTs scrapeJson when the GET URL is longer than 8,000 characters", async () => {
     const calls: Array<{ url: URL; init: RequestInit }> = [];
