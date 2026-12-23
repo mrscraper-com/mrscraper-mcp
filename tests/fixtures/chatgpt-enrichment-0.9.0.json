@@ -1,0 +1,240 @@
+{
+  "tools": [
+    {
+      "name": "enrichPerson",
+      "title": "Enrich Person",
+      "description": "Find a person's professional profile (name, title, company, location), verified work email, and phone numbers from their LinkedIn profile URL, their email, or their full name with their company or company domain. Use it only for the business purpose the user asked about, such as sales, recruiting, or partnership outreach to a professional contact; never to locate, track, or profile a private individual. Ask for only the contact details the task needs: enrichment defaults to the work email. Tokens are charged only for data found; nothing found costs nothing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "linkedinUrl": {
+            "description": "LinkedIn profile URL of the person, e.g. https://www.linkedin.com/in/username/. The most precise input.",
+            "type": "string",
+            "format": "uri"
+          },
+          "email": {
+            "description": "Email address of the person, used when no LinkedIn URL is known.",
+            "type": "string",
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+          },
+          "fullName": {
+            "description": "Full name of the person. Needs company or companyDomain too.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "company": {
+            "description": "Company the person works at.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "companyDomain": {
+            "description": "Website domain of the person's company, e.g. stripe.com.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "enrichment": {
+            "description": "What to find: profile (name, title, company, location; 50 tokens), email (profile and verified work email; 100 tokens), phone (profile and phone numbers; 250 tokens), or full (email and phone; 350 tokens). Tokens are charged only for data found. Defaults to email.",
+            "type": "string",
+            "enum": ["profile", "email", "phone", "full"]
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "title": "Enrich Person",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "enrichCompany",
+      "title": "Enrich Company",
+      "description": "Find a company's firmographic data (industry, employee count, revenue range, funding, headquarters location, and website and social links) from its domain, name, or LinkedIn page. Costs 100 tokens when the company is found and nothing otherwise.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "companyDomain": {
+            "description": "Website domain of the company, e.g. stripe.com. The most precise input.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "companyName": {
+            "description": "Name of the company.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "linkedinSlug": {
+            "description": "Slug of the company LinkedIn URL, e.g. stripe for https://www.linkedin.com/company/stripe/.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "linkedinId": {
+            "description": "Numeric LinkedIn company ID.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status_code": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upstream HTTP status, or null for a network failure."
+          },
+          "data": {
+            "description": "Parsed response JSON or text.",
+            "$ref": "#/$defs/__schema0"
+          },
+          "headers": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response headers with credentials removed."
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["status_code", "data", "headers"],
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "$defs": {
+          "__schema0": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/$defs/__schema0"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "annotations": {
+        "title": "Enrich Company",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

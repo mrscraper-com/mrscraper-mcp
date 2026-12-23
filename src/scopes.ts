@@ -1,7 +1,11 @@
 import { OAUTH_SCOPES, type OAuthScope, type ToolName } from "./config.js";
 
-// sendFeedback is listed only for ChatGPT and Codex sign-ins (chatgpt-tools.ts).
-export const TOOL_SCOPES: Record<ToolName | "sendFeedback", OAuthScope> = {
+// sendFeedback, enrichPerson and enrichCompany are listed only for ChatGPT and Codex
+// sign-ins (chatgpt-tools.ts).
+export const TOOL_SCOPES: Record<
+  ToolName | "sendFeedback" | "enrichPerson" | "enrichCompany",
+  OAuthScope
+> = {
   status: "account:read",
   scrapeHtml: "scrape:read",
   scrapeMarkdown: "scrape:read",
@@ -10,6 +14,8 @@ export const TOOL_SCOPES: Record<ToolName | "sendFeedback", OAuthScope> = {
   scrapeJson: "scrape:read",
   webSearch: "scrape:read",
   sendFeedback: "scrape:read",
+  enrichPerson: "scrape:read",
+  enrichCompany: "scrape:read",
 };
 
 export const ALL_SCOPES: OAuthScope[] = [...OAUTH_SCOPES];
