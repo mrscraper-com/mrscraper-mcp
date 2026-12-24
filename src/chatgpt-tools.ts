@@ -573,7 +573,8 @@ export function registerChatgptTools(
       outputSchema: apiResponseSchema,
       annotations: {
         title: "Enrich Person",
-        readOnlyHint: true,
+        // Starts a paid lookup job; Codex's default mode doesn't ask first when this is true.
+        readOnlyHint: false,
         destructiveHint: false,
         openWorldHint: true,
       },

@@ -118,7 +118,7 @@
       },
       "annotations": {
         "title": "Enrich Person",
-        "readOnlyHint": true,
+        "readOnlyHint": false,
         "destructiveHint": false,
         "openWorldHint": true
       }
