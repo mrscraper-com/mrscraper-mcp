@@ -3,7 +3,8 @@
 // Their calls still go through the v1.3 request builders.
 // When you delete it, keep passing the invoking/invoked status to widgetMeta for these
 // sign-ins only: other clients must not get the openai/toolInvocation/* keys.
-// Keep sendFeedback for these sign-ins only, too (ChatGPT plugin 0.6.0).
+// Keep sendFeedback (ChatGPT plugin 0.6.0) and enrichPerson and enrichCompany (ChatGPT plugin
+// 0.7.0) for these sign-ins only, too.
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -14,6 +15,9 @@ import {
   scrapeJson,
   webSearch,
   sendFeedback,
+  enrichPerson,
+  enrichCompany,
+  PERSON_ENRICHMENT_LEVELS,
   isScreenshotArea,
   MAX_AGE_LIMIT,
   SCREENSHOT_AREA_PATTERN,
@@ -29,7 +33,7 @@ import {
 import { widgetMeta } from "./widgets/index.js";
 
 export const CHATGPT_SERVER_INSTRUCTIONS =
-  "MrScraper provides eight services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return ranked results with titles, URLs, descriptions, and sources. `sendFeedback`: Send feedback to MrScraper about earlier MrScraper calls in this conversation. Scraping and search consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
+  "MrScraper provides ten services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return ranked results with titles, URLs, descriptions, and sources. `sendFeedback`: Send feedback to MrScraper about earlier MrScraper calls in this conversation. `enrichPerson`: Find a person's professional profile, work email, and phone numbers for business outreach. `enrichCompany`: Find a company's firmographic data. Scraping, search, and enrichment consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
 
 const url = z
   .url({ protocol: /^https?$/ })
@@ -267,6 +271,51 @@ const sendFeedbackInputSchema = z
   })
   .strict();
 
+const identifier = (description: string) =>
+  z.string().trim().min(1).max(500).optional().describe(description);
+// The API also refuses a person without a usable identifier, before any request.
+const enrichPersonInputSchema = z
+  .object({
+    linkedinUrl: z
+      .url({ protocol: /^https?$/ })
+      .optional()
+      .describe(
+        "LinkedIn profile URL of the person, e.g. https://www.linkedin.com/in/username/. The most precise input.",
+      ),
+    email: z
+      .email()
+      .optional()
+      .describe(
+        "Email address of the person, used when no LinkedIn URL is known.",
+      ),
+    fullName: identifier(
+      "Full name of the person. Needs company or companyDomain too.",
+    ),
+    company: identifier("Company the person works at."),
+    companyDomain: identifier(
+      "Website domain of the person's company, e.g. stripe.com.",
+    ),
+    enrichment: z
+      .enum(PERSON_ENRICHMENT_LEVELS)
+      .optional()
+      .describe(
+        "What to find: profile (name, title, company, location; 50 tokens), email (profile and verified work email; 100 tokens), phone (profile and phone numbers; 250 tokens), or full (email and phone; 350 tokens). Tokens are charged only for data found. Defaults to email.",
+      ),
+  })
+  .strict();
+const enrichCompanyInputSchema = z
+  .object({
+    companyDomain: identifier(
+      "Website domain of the company, e.g. stripe.com. The most precise input.",
+    ),
+    companyName: identifier("Name of the company."),
+    linkedinSlug: identifier(
+      "Slug of the company LinkedIn URL, e.g. stripe for https://www.linkedin.com/company/stripe/.",
+    ),
+    linkedinId: identifier("Numeric LinkedIn company ID."),
+  })
+  .strict();
+
 const TOOL_DESCRIPTIONS = {
   status:
     "Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields.",
@@ -283,6 +332,10 @@ const TOOL_DESCRIPTIONS = {
     "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
   sendFeedback:
     "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when the site refused the request, a page came back empty or wrong, or a result missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
+  enrichPerson:
+    "Find a person's professional profile (name, title, company, location), verified work email, and phone numbers from their LinkedIn profile URL, their email, or their full name with their company or company domain. Use it only for the business purpose the user asked about, such as sales, recruiting, or partnership outreach to a professional contact; never to locate, track, or profile a private individual. Ask for only the contact details the task needs: enrichment defaults to the work email. Tokens are charged only for data found; nothing found costs nothing.",
+  enrichCompany:
+    "Find a company's firmographic data (industry, employee count, revenue range, funding, headquarters location, and website and social links) from its domain, name, or LinkedIn page. Costs 100 tokens when the company is found and nothing otherwise.",
 } as const;
 
 // The 0.6.2 scrapeHtml screenshot is an area string: the builder is asked for screenshot=true,
@@ -509,6 +562,51 @@ export function registerChatgptTools(
           sendFeedbackInputSchema.parse(input),
           dependencies,
         ),
+      ),
+  );
+  server.registerTool(
+    "enrichPerson",
+    {
+      title: "Enrich Person",
+      description: TOOL_DESCRIPTIONS.enrichPerson,
+      inputSchema: enrichPersonInputSchema,
+      outputSchema: apiResponseSchema,
+      annotations: {
+        title: "Enrich Person",
+        // Starts a paid lookup job; Codex's default mode doesn't ask first when this is true.
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (input) =>
+      asStructured(
+        await enrichPerson(enrichPersonInputSchema.parse(input), {
+          token: getToken(),
+          ...dependencies,
+        }),
+      ),
+  );
+  server.registerTool(
+    "enrichCompany",
+    {
+      title: "Enrich Company",
+      description: TOOL_DESCRIPTIONS.enrichCompany,
+      inputSchema: enrichCompanyInputSchema,
+      outputSchema: apiResponseSchema,
+      annotations: {
+        title: "Enrich Company",
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (input) =>
+      asStructured(
+        await enrichCompany(enrichCompanyInputSchema.parse(input), {
+          token: getToken(),
+          ...dependencies,
+        }),
       ),
   );
 }

@@ -9,6 +9,8 @@ import {
   webSearch,
   getSubscriptionAccountApi,
   sendFeedback,
+  enrichPerson,
+  enrichCompany,
   type RequestOptions,
 } from "../src/api.js";
 import {
@@ -224,6 +226,29 @@ describe("integration service contract", () => {
         ["numResults", "10"],
       ],
     ],
+    [
+      "enrichPerson",
+      (options: RequestOptions) =>
+        enrichPerson({ email: " jane@acme.test " }, options),
+      [
+        ["action", "people-enrichment"],
+        ["email", "jane@acme.test"],
+        ["enrichment", "email"],
+      ],
+    ],
+    [
+      "enrichCompany",
+      (options: RequestOptions) =>
+        enrichCompany(
+          { companyName: "Acme", companyDomain: "acme.test" },
+          options,
+        ),
+      [
+        ["action", "company-enrichment"],
+        ["companyName", "Acme"],
+        ["companyDomain", "acme.test"],
+      ],
+    ],
   ] as const)(
     "GETs %s with its fixed values and defaults, in order",
     async (_name, call, fields) => {
@@ -425,6 +450,19 @@ describe("integration service contract", () => {
     ["country", () => webSearch("q", { ...offline, country: "usa" })],
     ["numResults", () => webSearch("q", { ...offline, numResults: 9 })],
     ["numResults", () => webSearch("q", { ...offline, numResults: 101 })],
+    ["person", () => enrichPerson({}, offline)],
+    ["person", () => enrichPerson({ fullName: "Jane Doe" }, offline)],
+    ["email", () => enrichPerson({ email: " " }, offline)],
+    [
+      "enrichment",
+      () =>
+        enrichPerson(
+          { email: "jane@acme.test", enrichment: "all" as "full" },
+          offline,
+        ),
+    ],
+    ["company", () => enrichCompany({}, offline)],
+    ["companyName", () => enrichCompany({ companyName: " " }, offline)],
   ])("rejects an invalid %s before any request", async (name, call) => {
     await expect(call()).rejects.toThrow(name);
     expect(offline.fetchFn).not.toHaveBeenCalled();
@@ -459,6 +497,12 @@ describe("integration service contract", () => {
     [
       "webSearch",
       (fetchFn: typeof fetch) => webSearch("q", { token: "test", fetchFn }),
+      120,
+    ],
+    [
+      "enrichPerson",
+      (fetchFn: typeof fetch) =>
+        enrichPerson({ email: "jane@acme.test" }, { token: "test", fetchFn }),
       120,
     ],
     [
