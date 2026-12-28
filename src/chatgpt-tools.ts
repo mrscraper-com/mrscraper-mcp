@@ -33,7 +33,7 @@ import {
 import { widgetMeta } from "./widgets/index.js";
 
 export const CHATGPT_SERVER_INSTRUCTIONS =
-  "MrScraper provides ten services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return ranked results with titles, URLs, descriptions, and sources. `sendFeedback`: Send feedback to MrScraper about earlier MrScraper calls in this conversation. `enrichPerson`: Find a person's professional profile, work email, and phone numbers for business outreach. `enrichCompany`: Find a company's firmographic data. Scraping, search, and enrichment consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
+  "MrScraper provides ten services. `status`: Return the raw account status API response without summarizing, redacting body fields, or adding calculated fields. `scrapeHtml`: Retrieve the raw HTML of a page. Browser rendering and a screenshot are optional. `scrapeMarkdown`: Retrieve a page as Markdown. Browser rendering is optional. `getScreenshot`: Capture a base64 PNG screenshot of the full page, the top viewport, or a custom viewport size. Browser rendering is always enabled. `scrapeBrand`: Extract a website's colors, typography, logos, and social links as JSON. `scrapeJson`: Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output. `webSearch`: Search the web and return titles, URLs, descriptions, and sources. `sendFeedback`: Send feedback to MrScraper about earlier MrScraper calls in this conversation. `enrichPerson`: Find a person's professional profile, work email, and phone numbers for business outreach. `enrichCompany`: Find a company's firmographic data. Scraping, search, and enrichment consume quota and require scrape:read. Tools authenticate through the MCP connection and do not accept tokens as arguments.";
 
 const url = z
   .url({ protocol: /^https?$/ })
@@ -329,7 +329,7 @@ const TOOL_DESCRIPTIONS = {
   scrapeJson:
     "Extract structured JSON from a page using a natural-language prompt. Append Json Schema: and a JSON schema to shape the output.",
   webSearch:
-    "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+    "Search the web and return titles, URLs, descriptions, and sources.",
   sendFeedback:
     "Send feedback to MrScraper about earlier MrScraper calls in this conversation. Rate each call good, partial, or bad; for partial or bad, name the issue and add a short note on what went wrong. Use it when the site refused the request, a page came back empty or wrong, or a result missed requested data, or when the user asks to report a result. Send only the tool name, the URL or query used, the rating, the issue, and the note: never conversation text, personal information, or page content.",
   enrichPerson:

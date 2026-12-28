@@ -756,7 +756,7 @@
     {
       "name": "webSearch",
       "title": "Web Search",
-      "description": "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+      "description": "Search the web and return titles, URLs, descriptions, and sources.",
       "inputSchema": {
         "type": "object",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
