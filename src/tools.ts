@@ -264,7 +264,7 @@ export const TOOL_DESCRIPTIONS = {
   scrapeJson:
     "Extract structured JSON from a page using a natural-language prompt.",
   webSearch:
-    "Search the web and return ranked results with titles, URLs, descriptions, and sources.",
+    "Search the web and return titles, URLs, descriptions, and sources.",
 } as const;
 
 // Anthropic's directory refused cookies, warm start and switching to a browser when a site

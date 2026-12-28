@@ -70,7 +70,7 @@
       "body_kind": "object",
       "assertions_passed": [
         "HTTP 200",
-        "Search returned ranked results",
+        "Search returned results",
         "Search rows have documented fields",
         "Usage field is camelCase"
       ]
