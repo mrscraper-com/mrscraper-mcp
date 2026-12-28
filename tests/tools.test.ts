@@ -539,11 +539,106 @@ describe("ChatGPT and Codex sign-ins", () => {
     const { client, server } = await connect(fake(), clientId);
     try {
       const { tools } = await client.listTools();
-      const names = [...TOOL_NAMES, "sendFeedback"];
+      const names = [
+        ...TOOL_NAMES,
+        "sendFeedback",
+        "enrichPerson",
+        "enrichCompany",
+      ];
       expect(tools.map((tool) => tool.name)).toEqual(names);
       for (const name of names) {
         expect(client.getInstructions()).toContain(`\`${name}\``);
       }
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it("send enrichment lookups to their gateway actions", async () => {
+    const fetchFn = fake();
+    const { client, server } = await connect(fetchFn, clientId);
+    try {
+      for (const [name, args] of [
+        ["enrichPerson", { linkedinUrl: "https://www.linkedin.com/in/jane/" }],
+        [
+          "enrichPerson",
+          {
+            fullName: " Jane Doe ",
+            companyDomain: "acme.test",
+            enrichment: "phone",
+          },
+        ],
+        [
+          "enrichCompany",
+          { companyDomain: " acme.test ", linkedinSlug: "acme" },
+        ],
+      ] as const) {
+        const result = await client.callTool({ name, arguments: args });
+        expect(result.isError, name).not.toBe(true);
+      }
+      expect(
+        vi
+          .mocked(fetchFn)
+          .mock.calls.map(([url]) => [...new URL(String(url)).searchParams]),
+      ).toEqual([
+        [
+          ["action", "people-enrichment"],
+          ["linkedinUrl", "https://www.linkedin.com/in/jane/"],
+          ["enrichment", "email"],
+        ],
+        [
+          ["action", "people-enrichment"],
+          ["fullName", "Jane Doe"],
+          ["companyDomain", "acme.test"],
+          ["enrichment", "phone"],
+        ],
+        [
+          ["action", "company-enrichment"],
+          ["companyDomain", "acme.test"],
+          ["linkedinSlug", "acme"],
+        ],
+      ]);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+  it("refuse enrichment lookups without a usable identifier before calling upstream", async () => {
+    const fetchFn = fake();
+    const { client, server } = await connect(fetchFn, clientId);
+    try {
+      for (const [label, name, args] of [
+        ["no person identifier", "enrichPerson", {}],
+        ["a name without a company", "enrichPerson", { fullName: "Jane Doe" }],
+        ["a company without a name", "enrichPerson", { company: "Acme" }],
+        ["a malformed email", "enrichPerson", { email: "jane" }],
+        [
+          "a LinkedIn URL without protocol",
+          "enrichPerson",
+          { linkedinUrl: "linkedin.com/in/jane" },
+        ],
+        [
+          "an unknown level",
+          "enrichPerson",
+          { email: "jane@acme.test", enrichment: "all" },
+        ],
+        [
+          "an unknown person field",
+          "enrichPerson",
+          { email: "jane@acme.test", phone: "1" },
+        ],
+        ["no company identifier", "enrichCompany", {}],
+        ["a blank company name", "enrichCompany", { companyName: " " }],
+        [
+          "an unknown company field",
+          "enrichCompany",
+          { url: "https://acme.test" },
+        ],
+      ] as const) {
+        const refused = await client.callTool({ name, arguments: args });
+        expect(refused.isError, label).toBe(true);
+      }
+      expect(fetchFn).not.toHaveBeenCalled();
     } finally {
       await client.close();
       await server.close();

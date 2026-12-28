@@ -211,7 +211,9 @@ function toolCall(baseUrl: string, name: string, token?: string) {
               ? { query: "MrScraper" }
               : name === "sendFeedback"
                 ? FEEDBACK
-                : { url: "https://example.com" },
+                : name === "enrichCompany"
+                  ? { companyDomain: "example.com" }
+                  : { url: "https://example.com" },
       },
     }),
   });
@@ -242,7 +244,7 @@ describe("token shape detection", () => {
 describe("scope mapping", () => {
   it("covers every registered tool", () => {
     expect(Object.keys(TOOL_SCOPES).sort()).toEqual(
-      [...TOOL_NAMES, "sendFeedback"].sort(),
+      [...TOOL_NAMES, "sendFeedback", "enrichPerson", "enrichCompany"].sort(),
     );
   });
 
@@ -266,6 +268,12 @@ describe("scope mapping", () => {
         method: "tools/call",
         params: { name: "sendFeedback" },
       }),
+    ).toEqual(["scrape:read"]);
+    expect(
+      requiredScopesForRequest([
+        { method: "tools/call", params: { name: "enrichPerson" } },
+        { method: "tools/call", params: { name: "enrichCompany" } },
+      ]),
     ).toEqual(["scrape:read"]);
   });
 
@@ -572,20 +580,52 @@ describe("ChatGPT and Codex tools", () => {
       "utf8",
     ),
   ) as { tools: unknown[] };
+  // enrichPerson and enrichCompany, added in 0.9.0 for ChatGPT plugin 0.7.0.
+  const enrichment = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/chatgpt-enrichment-0.9.0.json", import.meta.url),
+      "utf8",
+    ),
+  ) as { tools: unknown[] };
 
   it.each([
     "https://chatgpt.com/oauth/client.json",
     "https://chatgpt.com/oauth/codex/client.json",
   ])(
-    "serves the 0.6.2 tools and sendFeedback to the OAuth client %s",
+    "serves the 0.6.2 tools, sendFeedback and enrichment to the OAuth client %s",
     async (clientId) => {
       const baseUrl = await startApp();
       expect(await listTools(baseUrl, await mintToken({ clientId }))).toEqual([
         ...frozen.tools,
         ...added.tools,
+        ...enrichment.tools,
       ]);
     },
   );
+
+  it("runs enrichCompany only with scrape:read, as the ChatGPT user", async () => {
+    const requests: UpstreamRequest[] = [];
+    const baseUrl = await startApp(oauthConfig(), requests);
+    const clientId = "https://chatgpt.com/oauth/client.json";
+    const accountOnly = await mintToken({ clientId, scope: "account:read" });
+    expect((await toolCall(baseUrl, "enrichCompany", accountOnly)).status).toBe(
+      403,
+    );
+    expect(requests).toEqual([]);
+
+    const token = await mintToken({ clientId });
+    await expectToolSuccess(await toolCall(baseUrl, "enrichCompany", token));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "GET",
+      authorization: `Bearer ${token}`,
+      apiToken: undefined,
+    });
+    expect(Object.fromEntries(requests[0]!.url.searchParams)).toEqual({
+      action: "company-enrichment",
+      companyDomain: "example.com",
+    });
+  });
 
   it("runs sendFeedback only with scrape:read, as the ChatGPT user", async () => {
     const requests: UpstreamRequest[] = [];

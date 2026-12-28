@@ -70,6 +70,36 @@ export interface WebSearchOptions extends RequestOptions {
   /** Number of search results to request, as an integer from 10 to 100. Fewer results may be returned. */
   numResults?: number;
 }
+/** What enrichPerson finds: profile details only, plus the work email, plus phone numbers, or both. */
+export const PERSON_ENRICHMENT_LEVELS = [
+  "profile",
+  "email",
+  "phone",
+  "full",
+] as const;
+export interface PersonEnrichmentInput {
+  /** LinkedIn profile URL of the person. */
+  linkedinUrl?: string;
+  /** Email address of the person. */
+  email?: string;
+  /** Full name of the person, used with company or companyDomain. */
+  fullName?: string;
+  /** Company name of the person. */
+  company?: string;
+  /** Company website domain of the person, e.g. stripe.com. */
+  companyDomain?: string;
+  /** What to find. Defaults to email. */
+  enrichment?: (typeof PERSON_ENRICHMENT_LEVELS)[number];
+}
+export interface CompanyEnrichmentInput {
+  companyName?: string;
+  /** Company website domain, e.g. stripe.com. */
+  companyDomain?: string;
+  /** Slug of the company LinkedIn URL, e.g. stripe. */
+  linkedinSlug?: string;
+  /** Numeric LinkedIn company ID. */
+  linkedinId?: string;
+}
 export interface WebSearchResult {
   rank: number;
   title: string;
@@ -350,6 +380,72 @@ export async function webSearch(
     params.country = country("country", options.country);
   params.numResults = integer("numResults", options.numResults ?? 10, 10, 100);
   return get(params, options, 120);
+}
+
+// The set identifiers, trimmed and in a fixed order; a blank one is refused.
+function identifiers(
+  input: Record<string, string | undefined>,
+  names: readonly string[],
+): Query {
+  const params: Query = {};
+  for (const name of names) {
+    const value = input[name];
+    if (value !== undefined) params[name] = text(name, value).trim();
+  }
+  return params;
+}
+/** Find a person's professional profile, work email, and phone numbers. Tokens are charged only for data found.
+ * @param person linkedinUrl, email, or fullName with company or companyDomain.
+ */
+export async function enrichPerson(
+  person: PersonEnrichmentInput,
+  options: RequestOptions = {},
+): Promise<ApiResponse> {
+  const params = identifiers({ ...person }, [
+    "linkedinUrl",
+    "email",
+    "fullName",
+    "company",
+    "companyDomain",
+  ]);
+  if (
+    !params.linkedinUrl &&
+    !params.email &&
+    !(params.fullName && (params.company || params.companyDomain))
+  )
+    throw new TypeError(
+      "person needs linkedinUrl, email, or fullName with company or companyDomain",
+    );
+  const enrichment = person.enrichment ?? "email";
+  if (!PERSON_ENRICHMENT_LEVELS.includes(enrichment))
+    throw new TypeError(
+      `enrichment must be one of ${PERSON_ENRICHMENT_LEVELS.join(", ")}`,
+    );
+  // The gateway polls the lookup for up to 80 seconds.
+  return get(
+    { action: "people-enrichment", ...params, enrichment },
+    options,
+    120,
+  );
+}
+/** Find a company's firmographic data. Tokens are charged only when the company is found.
+ * @param company companyName, companyDomain, linkedinSlug, or linkedinId; at least one.
+ */
+export async function enrichCompany(
+  company: CompanyEnrichmentInput,
+  options: RequestOptions = {},
+): Promise<ApiResponse> {
+  const params = identifiers({ ...company }, [
+    "companyName",
+    "companyDomain",
+    "linkedinSlug",
+    "linkedinId",
+  ]);
+  if (!Object.keys(params).length)
+    throw new TypeError(
+      "company needs companyName, companyDomain, linkedinSlug, or linkedinId",
+    );
+  return get({ action: "company-enrichment", ...params }, options, 120);
 }
 
 export async function getSubscriptionAccountApi(
