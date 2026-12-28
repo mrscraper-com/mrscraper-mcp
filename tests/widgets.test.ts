@@ -193,7 +193,7 @@ describe("widget shape probing", () => {
     expect(findRecords([1, 2, 3])).toBeNull();
   });
 
-  it("finds the ranked results in a web search response", () => {
+  it("finds the results in a web search response", () => {
     const results = [
       {
         rank: 1,

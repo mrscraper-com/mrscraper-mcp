@@ -19,7 +19,7 @@ Seven services. Each tool takes the parameters on its page in the [API Reference
 | [Get screenshot](#get-screenshot)   | `getScreenshot`  | Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled. |
 | [Scrape brand](#scrape-brand)       | `scrapeBrand`    | Extract a website's colors, typography, logos, and social links as JSON.                                                         |
 | [Scrape JSON](#scrape-json)         | `scrapeJson`     | Extract structured JSON from a page using a natural-language prompt.                                                             |
-| [Web search](#web-search)           | `webSearch`      | Search the web and return ranked results with titles, URLs, descriptions, and sources.                                           |
+| [Web search](#web-search)           | `webSearch`      | Search the web and return titles, URLs, descriptions, and sources.                                                               |
 
 ## Installation
 
@@ -512,7 +512,7 @@ MCP tool result; the API response envelope is in `structuredContent`:
 
 #### Description
 
-Search the web and return ranked results with titles, URLs, descriptions, and sources.
+Search the web and return titles, URLs, descriptions, and sources.
 
 #### Parameters
 

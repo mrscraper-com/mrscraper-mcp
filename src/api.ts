@@ -365,7 +365,7 @@ export async function scrapeBrand(
     120,
   );
 }
-/** Search the web and return ranked results with titles, URLs, descriptions, and sources.
+/** Search the web and return titles, URLs, descriptions, and sources.
  * @param query Search query text, trimmed before sending, containing 1 to 1000 characters.
  */
 export async function webSearch(
