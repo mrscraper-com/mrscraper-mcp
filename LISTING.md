@@ -102,6 +102,15 @@ Pick your AI client. Each client signs you in to MrScraper in your browser the f
       <br><sub>One command.</sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="200">
+      <a href="https://goose-docs.ai/extension?type=streamable_http&url=https%3A%2F%2Fmcp.mrscraper.com%2Fmcp&id=mrscraper&name=MrScraper&description=Retrieve%20web%20pages%20as%20HTML%2C%20Markdown%2C%20screenshots%2C%20brand%20data%2C%20or%20JSON%2C%20search%20the%20web%2C%20and%20check%20account%20usage&timeout=360">
+        <img src="https://img.shields.io/badge/goose-000000?style=for-the-badge" alt="Add to goose"><br>
+        <b>Add to goose</b>
+      </a>
+      <br><sub>One-click install.</sub>
+    </td>
+  </tr>
 </table>
 
 ### Let your agent do the setup

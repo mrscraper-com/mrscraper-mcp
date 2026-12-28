@@ -628,6 +628,31 @@ For local stdio:
 
 For local HTTP, run `TRANSPORT=http npm start` after building; the default endpoint is `http://127.0.0.1:8000/mcp`. Docker runs can use `docker build -f docker/Dockerfile -t mrscraper-mcp .` and `docker run --rm -p 8000:8000 mrscraper-mcp`.
 
+### goose
+
+goose connects to the hosted server as a Streamable HTTP extension and signs in through OAuth 2.1 on first use. In goose Desktop, open the [install link](https://goose-docs.ai/extension?type=streamable_http&url=https%3A%2F%2Fmcp.mrscraper.com%2Fmcp&id=mrscraper&name=MrScraper&description=Retrieve%20web%20pages%20as%20HTML%2C%20Markdown%2C%20screenshots%2C%20brand%20data%2C%20or%20JSON%2C%20search%20the%20web%2C%20and%20check%20account%20usage&timeout=360). Otherwise add the extension to goose's `config.yaml`:
+
+```yaml
+extensions:
+  mrscraper:
+    enabled: true
+    type: streamable_http
+    name: mrscraper
+    description: MrScraper hosted MCP server
+    uri: https://mcp.mrscraper.com/mcp
+    timeout: 360
+```
+
+goose stops any tool call that runs longer than the extension timeout. A MrScraper page tool can wait up to 360 seconds (its `timeout` of at most 330 seconds, plus 30), so set the timeout to 360.
+
+goose CLI 1.61.0 or newer can import the registry entry instead. The import keeps goose's default timeout of 300 seconds, so raise it to 360 afterwards:
+
+```bash
+curl -s "https://registry.modelcontextprotocol.io/v0/servers/io.github.mrscraper-com%2Fmrscraper-mcp/versions/latest" | jq .server | goose plugin import-server - --remote 0 --yes
+```
+
+To use an API key, add `env_keys: [MRSCRAPER_API_KEY]` and the header `Authorization: Bearer ${MRSCRAPER_API_KEY}` to the extension; goose reads the key from the environment or its secret storage. Skills and recipes for goose are in [mrscraper-goose](https://github.com/mrscraper-com/mrscraper-goose).
+
 ### Advanced usage
 
 OAuth access tokens are verified against the configured issuer's JWKS and must include this resource in their audience. API keys are validated before tool execution. HTTP requests use their caller's credential; stdio reads server environment credentials. Metadata discovery is available at `/.well-known/oauth-protected-resource` and the `/mcp` path-suffixed variant.
